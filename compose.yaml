@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: erp
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  slm:
+    image: ollama/ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+  app:
+    profiles: ["prod"]
+    build: .
+    depends_on: [db, slm]
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/erp
+      SPRING_DATASOURCE_USERNAME: erp
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      OLLAMA_URL: http://slm:11434
+      IA_EXTERNA_API_KEY: ${IA_EXTERNA_API_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+
+volumes:
+  pgdata:
+  ollama:
