@@ -1,0 +1,93 @@
+import type { ReactNode } from 'react'
+import { NavLink, Outlet } from 'react-router'
+import {
+  AppBar,
+  Box,
+  Button,
+  Drawer,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  Toolbar,
+  Typography,
+} from '@mui/material'
+import HomeIcon from '@mui/icons-material/Home'
+import PeopleIcon from '@mui/icons-material/People'
+import StoreIcon from '@mui/icons-material/Store'
+import PaletteIcon from '@mui/icons-material/Palette'
+import SettingsIcon from '@mui/icons-material/Settings'
+import KeyIcon from '@mui/icons-material/Key'
+import LogoutIcon from '@mui/icons-material/Logout'
+import { useAuth } from '../auth/useAuth'
+import { useEmpresa } from '../hooks/useEmpresa'
+
+const LARGURA_MENU = 240
+
+interface ItemMenu {
+  rotulo: string
+  caminho: string
+  icone: ReactNode
+  somenteAdmin: boolean
+}
+
+const ITENS_MENU: ItemMenu[] = [
+  { rotulo: 'Início', caminho: '/', icone: <HomeIcon />, somenteAdmin: false },
+  { rotulo: 'Usuários', caminho: '/usuarios', icone: <PeopleIcon />, somenteAdmin: true },
+  { rotulo: 'Dados da empresa', caminho: '/empresa', icone: <StoreIcon />, somenteAdmin: true },
+  { rotulo: 'Identidade visual', caminho: '/identidade-visual', icone: <PaletteIcon />, somenteAdmin: true },
+  { rotulo: 'Configurações', caminho: '/configuracoes', icone: <SettingsIcon />, somenteAdmin: true },
+  { rotulo: 'Minha senha', caminho: '/minha-senha', icone: <KeyIcon />, somenteAdmin: false },
+]
+
+/** Moldura das telas logadas: barra superior, menu lateral e, no meio, a tela da rota atual. */
+export function Layout() {
+  const { usuario, ehAdministrador, sair } = useAuth()
+  const { data: empresa } = useEmpresa()
+
+  // O Operador só vê os itens liberados para ele (RN29: Configurações só para Administrador)
+  const itensVisiveis = ITENS_MENU.filter((item) => ehAdministrador || !item.somenteAdmin)
+
+  return (
+    <Box sx={{ display: 'flex' }}>
+      <AppBar position="fixed" sx={{ zIndex: (tema) => tema.zIndex.drawer + 1 }}>
+        <Toolbar>
+          <Typography variant="h6" sx={{ flexGrow: 1 }}>
+            {empresa?.nome ?? 'ERP Marketing'}
+          </Typography>
+          <Typography sx={{ mr: 2 }}>
+            {usuario?.nome} ({usuario?.perfil === 'ADMINISTRADOR' ? 'Administrador' : 'Operador'})
+          </Typography>
+          <Button color="inherit" startIcon={<LogoutIcon />} onClick={sair}>
+            Sair
+          </Button>
+        </Toolbar>
+      </AppBar>
+
+      <Drawer
+        variant="permanent"
+        sx={{
+          width: LARGURA_MENU,
+          flexShrink: 0,
+          '& .MuiDrawer-paper': { width: LARGURA_MENU, boxSizing: 'border-box' },
+        }}
+      >
+        <Toolbar />
+        <List>
+          {/* .map transforma cada item da lista num componente; "key" ajuda o React a identificá-los */}
+          {itensVisiveis.map((item) => (
+            <ListItemButton key={item.caminho} component={NavLink} to={item.caminho} end={item.caminho === '/'}>
+              <ListItemIcon>{item.icone}</ListItemIcon>
+              <ListItemText primary={item.rotulo} />
+            </ListItemButton>
+          ))}
+        </List>
+      </Drawer>
+
+      <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
+        <Toolbar />
+        <Outlet />
+      </Box>
+    </Box>
+  )
+}
