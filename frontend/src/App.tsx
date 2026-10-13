@@ -2,6 +2,8 @@ import { Route, Routes } from 'react-router'
 import { RotaProtegida } from './auth/RotaProtegida'
 import { Layout } from './components/Layout'
 import { CategoriasPage } from './pages/CategoriasPage'
+import { ClientePage } from './pages/clientes/ClientePage'
+import { ClientesPage } from './pages/clientes/ClientesPage'
 import { ConfiguracoesPage } from './pages/ConfiguracoesPage'
 import { EmpresaPage } from './pages/EmpresaPage'
 import { EstoquePage } from './pages/estoque/EstoquePage'
@@ -15,6 +17,9 @@ import { NaoEncontradaPage, SemPermissaoPage } from './pages/PaginasSimples'
 import { ProdutoPage } from './pages/produtos/ProdutoPage'
 import { ProdutosPage } from './pages/produtos/ProdutosPage'
 import { UsuariosPage } from './pages/usuarios/UsuariosPage'
+import { NovaVendaPage } from './pages/vendas/NovaVendaPage'
+import { VendaPage } from './pages/vendas/VendaPage'
+import { VendasPage } from './pages/vendas/VendasPage'
 
 /**
  * Mapa de rotas. As rotas aninhadas herdam as de fora:
@@ -34,6 +39,12 @@ export default function App() {
           <Route path="/produtos" element={<ProdutosPage />} />
           <Route path="/produtos/:id" element={<ProdutoPage />} />
           <Route path="/estoque" element={<EstoquePage />} />
+          {/* Vendas e clientes: os dois perfis. O back limita o Operador às lojas dele; os botões só do Administrador ficam escondidos */}
+          <Route path="/vendas" element={<VendasPage />} />
+          <Route path="/vendas/nova" element={<NovaVendaPage />} />
+          <Route path="/vendas/:id" element={<VendaPage />} />
+          <Route path="/clientes" element={<ClientesPage />} />
+          <Route path="/clientes/:id" element={<ClientePage />} />
 
           <Route element={<RotaProtegida perfil="ADMINISTRADOR" />}>
             <Route path="/produtos/novo" element={<ProdutoPage />} />

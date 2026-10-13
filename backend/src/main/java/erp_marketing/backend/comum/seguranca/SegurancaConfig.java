@@ -40,6 +40,8 @@ public class SegurancaConfig {
 				.authorizeHttpRequests(rotas -> rotas
 						.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
 						.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+						// Ícones do site e manifest: o navegador os busca sem token (IconeController)
+						.requestMatchers(HttpMethod.GET, "/api/publico/**").permitAll()
 						.requestMatchers("/api/**").authenticated()
 						.anyRequest().permitAll()) // páginas do front (etapa 10) e /error
 				.oauth2ResourceServer(rs -> rs

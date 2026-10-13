@@ -24,8 +24,11 @@ import WarehouseIcon from '@mui/icons-material/Warehouse'
 import HourglassIcon from '@mui/icons-material/HourglassBottom'
 import AccountTreeIcon from '@mui/icons-material/AccountTree'
 import StorefrontIcon from '@mui/icons-material/Storefront'
+import PointOfSaleIcon from '@mui/icons-material/PointOfSale'
+import ContactsIcon from '@mui/icons-material/Contacts'
 import { useAuth } from '../auth/useAuth'
 import { useEmpresa } from '../hooks/useEmpresa'
+import { useMarcaNoNavegador } from '../hooks/useMarcaNoNavegador'
 
 const LARGURA_MENU = 240
 
@@ -38,6 +41,8 @@ interface ItemMenu {
 
 const ITENS_MENU: ItemMenu[] = [
   { rotulo: 'Início', caminho: '/', icone: <HomeIcon />, somenteAdmin: false },
+  { rotulo: 'Vendas', caminho: '/vendas', icone: <PointOfSaleIcon />, somenteAdmin: false },
+  { rotulo: 'Clientes', caminho: '/clientes', icone: <ContactsIcon />, somenteAdmin: false },
   { rotulo: 'Produtos', caminho: '/produtos', icone: <InventoryIcon />, somenteAdmin: false },
   { rotulo: 'Estoque', caminho: '/estoque', icone: <WarehouseIcon />, somenteAdmin: false },
   { rotulo: 'Produtos parados', caminho: '/produtos-parados', icone: <HourglassIcon />, somenteAdmin: true },
@@ -54,6 +59,8 @@ const ITENS_MENU: ItemMenu[] = [
 export function Layout() {
   const { usuario, ehAdministrador, sair } = useAuth()
   const { data: empresa } = useEmpresa()
+  // Título da aba, cor do tema e ícones do site com a marca da empresa
+  useMarcaNoNavegador()
 
   // O Operador só vê os itens liberados para ele (RN29: Configurações só para Administrador)
   const itensVisiveis = ITENS_MENU.filter((item) => ehAdministrador || !item.somenteAdmin)

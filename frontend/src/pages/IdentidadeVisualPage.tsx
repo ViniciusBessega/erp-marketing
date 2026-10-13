@@ -33,6 +33,7 @@ import { CampoTexto } from '../components/CampoTexto'
 import { Mensagem, type TextoMensagem } from '../components/Mensagem'
 import { useEmpresa } from '../hooks/useEmpresa'
 import { useLogoUrl } from '../hooks/useLogoUrl'
+import { atualizarIconesDoSite } from '../hooks/useMarcaNoNavegador'
 import { PAPEIS_COR, TONS_VOZ, type PapelCor } from '../types/empresa'
 
 const TAMANHO_MAXIMO_LOGO = 5 * 1024 * 1024
@@ -101,6 +102,7 @@ export function IdentidadeVisualPage() {
     mutationFn: enviarLogo,
     onSuccess: () => {
       recarregar()
+      atualizarIconesDoSite() // o ícone da aba passa a usar o logo novo
       ok('Logo atualizado.')
     },
     onError: falha,
@@ -110,6 +112,7 @@ export function IdentidadeVisualPage() {
     mutationFn: removerLogo,
     onSuccess: () => {
       recarregar()
+      atualizarIconesDoSite()
       ok('Logo removido.')
     },
     onError: falha,

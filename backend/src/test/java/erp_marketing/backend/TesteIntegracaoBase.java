@@ -87,6 +87,24 @@ public abstract class TesteIntegracaoBase {
 				""".formatted(categoriaId, nome));
 	}
 
+	/** Cria um cliente só com o nome e devolve o id. */
+	protected long criarCliente(String token, String nome) throws Exception {
+		return criar(token, "/api/clientes", """
+				{"nome": "%s"}
+				""".formatted(nome));
+	}
+
+	/** Entrada de estoque do produto na loja (precisa do token do Administrador). */
+	protected void darEntrada(String tokenAdmin, long produtoId, long lojaId, int quantidade) throws Exception {
+		mvc.perform(post("/api/estoque/entradas")
+				.header("Authorization", bearer(tokenAdmin))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"produtoId": %d, "lojaId": %d, "quantidade": %d}
+						""".formatted(produtoId, lojaId, quantidade)))
+				.andExpect(status().isCreated());
+	}
+
 	/** POST que deve responder 201; devolve o "id" da resposta. */
 	protected long criar(String token, String url, String json) throws Exception {
 		String resposta = mvc.perform(post(url)

@@ -21,6 +21,12 @@ export async function buscarLojasOpcoes() {
   return data
 }
 
+/** Loja completa, com as plataformas (o Operador só consegue buscar as lojas dele). */
+export async function buscarLoja(id: number) {
+  const { data } = await api.get<Loja>(`/lojas/${id}`)
+  return data
+}
+
 export async function criarLoja(loja: LojaEntrada) {
   const { data } = await api.post<Loja>('/lojas', loja)
   return data

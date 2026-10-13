@@ -62,7 +62,36 @@ public final class TradutorConstraint {
 			Map.entry("ck_movimentacao_tipo", "Tipo de movimentação inválido."),
 			Map.entry("ck_movimentacao_quantidade", "A quantidade da movimentação não pode ser zero."),
 			Map.entry("ck_movimentacao_sinal", "O sinal da quantidade não combina com o tipo da movimentação."),
-			Map.entry("ck_movimentacao_venda", "Movimentação de venda ou cancelamento precisa da venda de origem.")
+			Map.entry("ck_movimentacao_venda", "Movimentação de venda ou cancelamento precisa da venda de origem."),
+			Map.entry("fk_movimentacao_venda", "A venda tem movimentações de estoque e não pode ser excluída."),
+			// clientes e consentimento LGPD
+			Map.entry("uk_cliente_cpf", "Já existe um cliente com este CPF."),
+			Map.entry("ck_cliente_cpf", "O CPF deve ter 11 dígitos."),
+			Map.entry("ck_cliente_uf", "A UF deve ter 2 letras maiúsculas, ex.: RS."),
+			Map.entry("ck_cliente_genero", "Gênero inválido."),
+			Map.entry("ck_cliente_anonimizado", "Cliente anonimizado precisa da data da anonimização."),
+			Map.entry("ck_cliente_tipo_pessoa", "Tipo de cliente inválido: use pessoa física ou empresa."),
+			Map.entry("uk_cliente_cnpj", "Já existe um cliente com este CNPJ."),
+			Map.entry("ck_cliente_cnpj", "O CNPJ deve ter 14 caracteres (12 letras ou números e 2 dígitos)."),
+			Map.entry("ck_cliente_pessoa", "Empresa exige CNPJ e não tem CPF, nascimento nem gênero; "
+					+ "pessoa física não tem CNPJ, inscrição estadual nem nome fantasia."),
+			Map.entry("uk_consentimento_ativo", "Este cliente já tem um consentimento ativo."),
+			Map.entry("ck_consentimento_datas", "A revogação não pode ser anterior ao aceite."),
+			Map.entry("fk_consentimento_cliente", "O cliente tem consentimentos registrados e não pode ser excluído. Desative-o."),
+			// vendas e itens
+			Map.entry("fk_venda_loja", "Loja inexistente ou com vendas registradas."),
+			Map.entry("fk_venda_cliente", "O cliente tem vendas registradas e não pode ser excluído. Desative-o."),
+			Map.entry("fk_venda_plataforma", "A plataforma escolhida não pertence à loja da venda."),
+			Map.entry("ck_venda_canal", "Canal de venda inválido."),
+			Map.entry("ck_venda_canal_plataforma", "Venda online exige a plataforma; venda no balcão não tem plataforma."),
+			Map.entry("ck_venda_forma_pagamento", "Forma de pagamento inválida."),
+			Map.entry("ck_venda_total", "O total da venda não pode ser negativo."),
+			Map.entry("ck_venda_status", "Situação da venda inválida."),
+			Map.entry("ck_venda_cancelamento", "Venda cancelada precisa da data e de quem cancelou."),
+			Map.entry("fk_item_venda_produto", "O produto tem vendas registradas e não pode ser excluído. Desative-o."),
+			Map.entry("ck_item_venda_quantidade", "A quantidade do item deve ser maior que zero."),
+			Map.entry("ck_item_venda_preco", "O preço unitário não pode ser negativo."),
+			Map.entry("ck_item_venda_desconto", "O desconto do item não pode ser negativo nem maior que o valor da linha.")
 	);
 
 	private TradutorConstraint() {

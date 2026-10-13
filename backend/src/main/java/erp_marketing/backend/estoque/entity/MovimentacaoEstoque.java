@@ -56,7 +56,7 @@ public class MovimentacaoEstoque {
 	@JoinColumn(name = "usuario_id", nullable = false)
 	private Usuario usuario;
 
-	/** Venda de origem (SAIDA_VENDA e DEVOLUCAO_CANCELAMENTO). Vira @ManyToOne quando a entidade Venda existir (etapa 3). */
+	/** Venda de origem (SAIDA_VENDA e DEVOLUCAO_CANCELAMENTO). Fica só o id: o histórico não precisa navegar até a venda. */
 	@Column(name = "venda_id")
 	private Long vendaId;
 
