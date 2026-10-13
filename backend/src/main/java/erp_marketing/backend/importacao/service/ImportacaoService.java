@@ -2,6 +2,7 @@ package erp_marketing.backend.importacao.service;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -33,19 +34,23 @@ import erp_marketing.backend.importacao.repository.ImportacaoRepository;
  * os dados atuais e gravado inteiro numa transação só. Só é aceita se não houver nenhum erro: tudo ou nada.
  * Ou <b>descartar</b>, que só muda o status.</li>
  * </ol>
+ * Uma importação já confirmada também pode ser descartada: aí os dados que ela gravou são desfeitos
+ * ({@link DesfazerImportacao}).
  */
 @Service
 public class ImportacaoService {
 
 	private final ImportacaoRepository importacaoRepository;
 	private final UsuarioRepository usuarioRepository;
+	private final DesfazerImportacao desfazerImportacao;
 	private final Map<TipoImportacao, ImportadorCsv<?>> importadores = new EnumMap<>(TipoImportacao.class);
 
 	/** O Spring injeta todas as implementações de ImportadorCsv; ficam num mapa pelo tipo. */
 	public ImportacaoService(ImportacaoRepository importacaoRepository, UsuarioRepository usuarioRepository,
-			List<ImportadorCsv<?>> importadores) {
+			DesfazerImportacao desfazerImportacao, List<ImportadorCsv<?>> importadores) {
 		this.importacaoRepository = importacaoRepository;
 		this.usuarioRepository = usuarioRepository;
+		this.desfazerImportacao = desfazerImportacao;
 		importadores.forEach(i -> this.importadores.put(i.tipo(), i));
 	}
 
@@ -91,14 +96,30 @@ public class ImportacaoService {
 		}
 		gravar(importador, linhas, importacao);
 		importacao.setStatus(StatusImportacao.CONFIRMADA);
+		importacao.setOrigemRegistrada(true); // os registros gravados acima guardam importacao_id
 		return ImportacaoDetalhe.de(importacao);
 	}
 
+	/**
+	 * Validada: só muda o status (nada tinha sido gravado). Confirmada: desfaz os dados gravados por ela e muda
+	 * o status, na mesma transação; se algo já foi usado depois, recusa e nada muda.
+	 */
 	@Transactional
 	public ImportacaoDetalhe descartar(Long id) {
 		Importacao importacao = importacaoRepository.buscarParaAtualizar(id).orElseThrow(() -> naoEncontrada(id));
-		exigirValidada(importacao);
-		importacao.setStatus(StatusImportacao.DESCARTADA);
+		switch (importacao.getStatus()) {
+			case VALIDADA -> importacao.setStatus(StatusImportacao.DESCARTADA);
+			case CONFIRMADA -> {
+				if (!importacao.isOrigemRegistrada()) {
+					throw new NegocioException("Esta importação foi confirmada antes de o sistema guardar a origem "
+							+ "dos dados e não pode ser desfeita automaticamente. Desative os registros pelas telas.");
+				}
+				desfazerImportacao.desfazer(importacao);
+				importacao.setStatus(StatusImportacao.DESCARTADA);
+				importacao.setDesfeitaEm(LocalDateTime.now());
+			}
+			case DESCARTADA -> throw new NegocioException("Esta importação já foi descartada.");
+		}
 		return ImportacaoDetalhe.de(importacao);
 	}
 

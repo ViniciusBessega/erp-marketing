@@ -22,6 +22,7 @@ import erp_marketing.backend.importacao.service.ErrosImportacao;
 import erp_marketing.backend.importacao.service.ImportadorCsv;
 import erp_marketing.backend.importacao.service.IndicePorNome;
 import erp_marketing.backend.importacao.service.LinhaCsv;
+import erp_marketing.backend.importacao.service.RastroImportacao;
 import erp_marketing.backend.loja.entity.Loja;
 import erp_marketing.backend.loja.repository.LojaRepository;
 
@@ -46,13 +47,15 @@ public class ImportadorEstoque implements ImportadorCsv<ImportadorEstoque.SaldoI
 	private final ProdutoRepository produtoRepository;
 	private final EstoqueRepository estoqueRepository;
 	private final EstoqueService estoqueService;
+	private final RastroImportacao rastro;
 
 	public ImportadorEstoque(LojaRepository lojaRepository, ProdutoRepository produtoRepository,
-			EstoqueRepository estoqueRepository, EstoqueService estoqueService) {
+			EstoqueRepository estoqueRepository, EstoqueService estoqueService, RastroImportacao rastro) {
 		this.lojaRepository = lojaRepository;
 		this.produtoRepository = produtoRepository;
 		this.estoqueRepository = estoqueRepository;
 		this.estoqueService = estoqueService;
+		this.rastro = rastro;
 	}
 
 	@Override
@@ -132,8 +135,9 @@ public class ImportadorEstoque implements ImportadorCsv<ImportadorEstoque.SaldoI
 		for (SaldoImportado s : saldos) {
 			ImportadorCsv.naLinha(s.linha(), () -> {
 				if (s.quantidade() > 0) {
-					estoqueService.movimentar(s.produtoId(), s.lojaId(), TipoMovimentacao.ENTRADA, s.quantidade(),
-							null, observacao);
+					Long movimentacaoId = estoqueService.movimentar(s.produtoId(), s.lojaId(), TipoMovimentacao.ENTRADA,
+							s.quantidade(), null, observacao).getId();
+					rastro.marcar(RastroImportacao.Tabela.MOVIMENTACAO_ESTOQUE, movimentacaoId, importacao);
 				}
 				if (s.estoqueMinimo() != null) {
 					estoqueService.definirMinimo(s.produtoId(), s.lojaId(), s.estoqueMinimo());

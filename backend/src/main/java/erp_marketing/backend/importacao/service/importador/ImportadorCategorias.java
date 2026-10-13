@@ -19,6 +19,7 @@ import erp_marketing.backend.importacao.service.CamposDaLinha;
 import erp_marketing.backend.importacao.service.ErrosImportacao;
 import erp_marketing.backend.importacao.service.ImportadorCsv;
 import erp_marketing.backend.importacao.service.LinhaCsv;
+import erp_marketing.backend.importacao.service.RastroImportacao;
 
 /**
  * Importa a árvore de categorias (RF16, RN08). Cada linha é um caminho de 1 a 3 níveis: o comum é um nível só
@@ -37,12 +38,14 @@ public class ImportadorCategorias implements ImportadorCsv<ImportadorCategorias.
 	private final CategoriaRepository categoriaRepository;
 	private final ProdutoRepository produtoRepository;
 	private final CategoriaService categoriaService;
+	private final RastroImportacao rastro;
 
 	public ImportadorCategorias(CategoriaRepository categoriaRepository, ProdutoRepository produtoRepository,
-			CategoriaService categoriaService) {
+			CategoriaService categoriaService, RastroImportacao rastro) {
 		this.categoriaRepository = categoriaRepository;
 		this.produtoRepository = produtoRepository;
 		this.categoriaService = categoriaService;
+		this.rastro = rastro;
 	}
 
 	@Override
@@ -147,6 +150,8 @@ public class ImportadorCategorias implements ImportadorCsv<ImportadorCategorias.
 					Long id = ids.get(chave);
 					if (id == null) {
 						id = categoriaService.criar(caminho.niveis().get(i - 1), paiId).id();
+						// Só as categorias criadas aqui são da importação; as reaproveitadas não
+						rastro.marcar(RastroImportacao.Tabela.CATEGORIA, id, importacao);
 						ids.put(chave, id);
 					}
 					paiId = id;

@@ -24,6 +24,7 @@ import erp_marketing.backend.importacao.service.ConversorCampos;
 import erp_marketing.backend.importacao.service.ErrosImportacao;
 import erp_marketing.backend.importacao.service.ImportadorCsv;
 import erp_marketing.backend.importacao.service.LinhaCsv;
+import erp_marketing.backend.importacao.service.RastroImportacao;
 import jakarta.validation.Validator;
 
 /**
@@ -53,13 +54,15 @@ public class ImportadorProdutos implements ImportadorCsv<ImportadorProdutos.Prod
 	private final ProdutoRepository produtoRepository;
 	private final ProdutoService produtoService;
 	private final Validator validator;
+	private final RastroImportacao rastro;
 
 	public ImportadorProdutos(CategoriaRepository categoriaRepository, ProdutoRepository produtoRepository,
-			ProdutoService produtoService, Validator validator) {
+			ProdutoService produtoService, Validator validator, RastroImportacao rastro) {
 		this.categoriaRepository = categoriaRepository;
 		this.produtoRepository = produtoRepository;
 		this.produtoService = produtoService;
 		this.validator = validator;
+		this.rastro = rastro;
 	}
 
 	@Override
@@ -135,7 +138,10 @@ public class ImportadorProdutos implements ImportadorCsv<ImportadorProdutos.Prod
 	@Override
 	public void gravar(List<ProdutoImportado> produtos, Importacao importacao) {
 		for (ProdutoImportado p : produtos) {
-			ImportadorCsv.naLinha(p.linha(), () -> produtoService.criar(p.request()));
+			ImportadorCsv.naLinha(p.linha(), () -> {
+				Long id = produtoService.criar(p.request()).id();
+				rastro.marcar(RastroImportacao.Tabela.PRODUTO, id, importacao);
+			});
 		}
 	}
 

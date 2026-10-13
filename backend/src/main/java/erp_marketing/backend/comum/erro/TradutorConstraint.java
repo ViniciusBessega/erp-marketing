@@ -36,6 +36,7 @@ public final class TradutorConstraint {
 			// importacao
 			Map.entry("fk_importacao_usuario", "Este usuário possui importações registradas e não pode ser excluído."),
 			Map.entry("ck_importacao_linhas", "Contagem de linhas da importação inválida."),
+			Map.entry("ck_importacao_desfeita", "Só uma importação descartada pode ter data de desfeita."),
 			// loja e plataformas
 			Map.entry("ck_loja_tipo", "Tipo de loja inválido."),
 			Map.entry("ck_loja_cep", "O CEP deve ter 8 dígitos."),

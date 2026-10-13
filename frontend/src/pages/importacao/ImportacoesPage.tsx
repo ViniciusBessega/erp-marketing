@@ -35,7 +35,7 @@ const colunas: GridColDef<ImportacaoResumo>[] = [
     headerName: 'Situação',
     width: 200,
     sortable: false,
-    renderCell: ({ row }) => <ChipStatusImportacao status={row.status} />,
+    renderCell: ({ row }) => <ChipStatusImportacao status={row.status} desfeitaEm={row.desfeitaEm} />,
   },
 ]
 

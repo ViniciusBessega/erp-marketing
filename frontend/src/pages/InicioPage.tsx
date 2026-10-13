@@ -13,6 +13,7 @@ import { buscarAlertasEstoque } from '../api/estoque'
 import { useAuth } from '../auth/useAuth'
 import { useEmpresa } from '../hooks/useEmpresa'
 import { useLogoUrl } from '../hooks/useLogoUrl'
+import { PainelIndicadores } from './analises/PainelIndicadores'
 import { REDES_SOCIAIS, TONS_VOZ, type Empresa, type RedeSocial } from '../types/empresa'
 import { corDaMarca, corDoTextoSobre, COR_PADRAO } from '../utils/cores'
 
@@ -96,7 +97,7 @@ function Informacao({ titulo, children }: { titulo: string; children: ReactNode 
   )
 }
 
-/** Tela inicial com a identidade da empresa. Na etapa 5 recebe também o painel (dashboard) com os indicadores. */
+/** Tela inicial com a identidade da empresa e, para o Administrador, o painel de indicadores (RF40). */
 export function InicioPage() {
   const { usuario, ehAdministrador } = useAuth()
   const { data: empresa, isLoading } = useEmpresa()
@@ -170,6 +171,9 @@ export function InicioPage() {
           </Alert>
         )}
       </Paper>
+
+      {/* RF40: o painel é só do Administrador (as análises servem ao marketing) */}
+      {ehAdministrador && <PainelIndicadores />}
 
       {empresa && (empresa.descricao || empresa.publicoAlvo || tomVoz || empresa.redesSociais.length > 0) && (
         <Paper sx={{ p: 3 }}>

@@ -74,6 +74,10 @@ public class ImportacaoController {
 		return importacaoService.confirmar(id, arquivo);
 	}
 
+	/**
+	 * Validada: descarta sem gravar nada. Confirmada: desfaz os dados que ela gravou (clientes, categorias,
+	 * produtos e vendas são excluídos; o saldo importado sai do estoque), ou recusa se algo já foi usado depois.
+	 */
 	@PostMapping("/{id}/descartar")
 	public ImportacaoDetalhe descartar(@PathVariable Long id) {
 		return importacaoService.descartar(id);

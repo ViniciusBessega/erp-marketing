@@ -58,6 +58,14 @@ public class Importacao {
 	@Column(name = "criada_em", nullable = false, updatable = false)
 	private LocalDateTime criadaEm;
 
+	/** true = os registros gravados guardam a origem (importacao_id) e a importação pode ser desfeita (V5). */
+	@Column(name = "origem_registrada", nullable = false)
+	private boolean origemRegistrada;
+
+	/** Quando a importação confirmada foi desfeita (status DESCARTADA). Nulo = nunca foi desfeita. */
+	@Column(name = "desfeita_em")
+	private LocalDateTime desfeitaEm;
+
 	@OneToMany(mappedBy = "importacao", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("linha")
 	private List<ImportacaoErro> erros = new ArrayList<>();

@@ -27,6 +27,7 @@ import erp_marketing.backend.importacao.service.ErrosImportacao;
 import erp_marketing.backend.importacao.service.ImportadorCsv;
 import erp_marketing.backend.importacao.service.IndicePorNome;
 import erp_marketing.backend.importacao.service.LinhaCsv;
+import erp_marketing.backend.importacao.service.RastroImportacao;
 import erp_marketing.backend.loja.entity.Loja;
 import erp_marketing.backend.loja.entity.PlataformaOnline;
 import erp_marketing.backend.loja.repository.LojaRepository;
@@ -108,14 +109,17 @@ public class ImportadorVendas implements ImportadorCsv<ImportadorVendas.VendaImp
 	private final ClienteRepository clienteRepository;
 	private final VendaRepository vendaRepository;
 	private final EntityManager entityManager;
+	private final RastroImportacao rastro;
 
 	public ImportadorVendas(LojaRepository lojaRepository, ProdutoRepository produtoRepository,
-			ClienteRepository clienteRepository, VendaRepository vendaRepository, EntityManager entityManager) {
+			ClienteRepository clienteRepository, VendaRepository vendaRepository, EntityManager entityManager,
+			RastroImportacao rastro) {
 		this.lojaRepository = lojaRepository;
 		this.produtoRepository = produtoRepository;
 		this.clienteRepository = clienteRepository;
 		this.vendaRepository = vendaRepository;
 		this.entityManager = entityManager;
+		this.rastro = rastro;
 	}
 
 	@Override
@@ -224,6 +228,7 @@ public class ImportadorVendas implements ImportadorCsv<ImportadorVendas.VendaImp
 				}
 				venda.setTotal(CalculadoraVenda.total(calculo)); // RF32
 				vendaRepository.save(venda);
+				rastro.marcar(RastroImportacao.Tabela.VENDA, venda.getId(), importacao);
 			});
 		}
 	}

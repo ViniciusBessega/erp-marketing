@@ -19,11 +19,24 @@ export interface ImportacaoResumo {
   linhasComErro: number
   criadaEm: string
   usuarioNome: string
+  /** Preenchida quando a importação foi confirmada e depois desfeita */
+  desfeitaEm: string | null
 }
 
 /** "extends": tem todos os campos do resumo e mais a lista de erros */
 export interface ImportacaoDetalhe extends ImportacaoResumo {
+  /** Confirmada e com a origem dos dados registrada: o descarte desfaz o que ela gravou */
+  podeDesfazer: boolean
   erros: ErroLinha[]
+}
+
+/** O que o descarte de uma importação confirmada faz com os dados, por tipo (texto da confirmação). */
+export const EFEITO_DESFAZER: Record<TipoImportacao, string> = {
+  CATEGORIAS: 'As categorias criadas por ela serão excluídas (as que já existiam antes continuam).',
+  PRODUTOS: 'Os produtos criados por ela serão excluídos, junto com as imagens.',
+  CLIENTES: 'Os clientes criados por ela serão excluídos, junto com o histórico de consentimento LGPD.',
+  ESTOQUE: 'O saldo que ela lançou sai do estoque e as entradas dela somem do histórico. O estoque mínimo não muda.',
+  VENDAS: 'As vendas criadas por ela serão excluídas (elas não mexeram no estoque, então o saldo não muda).',
 }
 
 export const ROTULO_TIPO_IMPORTACAO: Record<TipoImportacao, string> = {

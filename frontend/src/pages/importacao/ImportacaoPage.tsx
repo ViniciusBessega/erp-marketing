@@ -7,7 +7,7 @@ import { mensagemDeErro } from '../../api/erros'
 import { buscarImportacao, descartarImportacao } from '../../api/importacoes'
 import { ConfirmacaoDialog } from '../../components/ConfirmacaoDialog'
 import { Mensagem, type TextoMensagem } from '../../components/Mensagem'
-import { ROTULO_TIPO_IMPORTACAO } from '../../types/importacao'
+import { EFEITO_DESFAZER, ROTULO_TIPO_IMPORTACAO } from '../../types/importacao'
 import { formatarDataHora } from '../../utils/formato'
 import { ChipStatusImportacao } from './ChipStatusImportacao'
 import { TabelaErros } from './TabelaErros'
@@ -39,13 +39,22 @@ export function ImportacaoPage() {
   const descartar = useMutation({
     mutationFn: () => descartarImportacao(id),
     onSuccess: (salva) => {
-      // Põe a resposta direto no cache (a tela redesenha na hora) e marca a lista do histórico como desatualizada
+      if (salva.desfeitaEm) {
+        // Desfazer apagou clientes, produtos, vendas ou saldos: todas as consultas em cache ficam desatualizadas
+        queryClient.invalidateQueries()
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['importacoes'] })
+      }
+      // Põe a resposta direto no cache: a tela redesenha na hora, sem buscar de novo
       queryClient.setQueryData(['importacao', id], salva)
-      queryClient.invalidateQueries({ queryKey: ['importacoes'] })
       setConfirmando(false)
-      setMensagem({ tipo: 'success', texto: 'Importação descartada.' })
+      setMensagem({ tipo: 'success', texto: salva.desfeitaEm ? 'Importação desfeita.' : 'Importação descartada.' })
     },
-    onError: (erro) => setMensagem({ tipo: 'error', texto: mensagemDeErro(erro) }),
+    // Se o back recusar (ex.: um produto importado já vendeu), o motivo aparece e nada foi alterado
+    onError: (erro) => {
+      setConfirmando(false)
+      setMensagem({ tipo: 'error', texto: mensagemDeErro(erro) })
+    },
   })
 
   if (isLoading) {
@@ -62,7 +71,7 @@ export function ImportacaoPage() {
       </Button>
       <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center' }}>
         <Typography variant="h5">Importação nº {importacao.id}</Typography>
-        <ChipStatusImportacao status={importacao.status} />
+        <ChipStatusImportacao status={importacao.status} desfeitaEm={importacao.desfeitaEm} />
       </Stack>
 
       <Grid container spacing={2} sx={{ mb: 3 }}>
@@ -72,6 +81,7 @@ export function ImportacaoPage() {
         <Dado rotulo="Usuário">{importacao.usuarioNome}</Dado>
         <Dado rotulo="Linhas">{importacao.totalLinhas}</Dado>
         <Dado rotulo="Linhas com erro">{importacao.linhasComErro}</Dado>
+        {importacao.desfeitaEm && <Dado rotulo="Desfeita em">{formatarDataHora(importacao.desfeitaEm)}</Dado>}
       </Grid>
 
       {importacao.status === 'VALIDADA' && (
@@ -88,6 +98,20 @@ export function ImportacaoPage() {
           envie o arquivo de novo.
         </Alert>
       )}
+      {importacao.podeDesfazer && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => setConfirmando(true)}>
+              Desfazer
+            </Button>
+          }
+        >
+          Os dados desta importação já foram gravados. Se ela foi feita por engano, você pode desfazê-la enquanto os
+          dados ainda não tiverem sido usados.
+        </Alert>
+      )}
 
       {importacao.erros.length > 0 ? (
         <TabelaErros erros={importacao.erros} />
@@ -95,15 +119,24 @@ export function ImportacaoPage() {
         <Typography color="text.secondary">Nenhum erro encontrado no arquivo.</Typography>
       )}
 
+      {/* O mesmo diálogo serve aos dois casos; o texto muda conforme a importação já foi confirmada ou não */}
       <ConfirmacaoDialog
         aberto={confirmando}
-        titulo="Descartar importação?"
-        rotuloConfirmar="Descartar"
+        titulo={importacao.podeDesfazer ? 'Desfazer importação?' : 'Descartar importação?'}
+        rotuloConfirmar={importacao.podeDesfazer ? 'Desfazer' : 'Descartar'}
         processando={descartar.isPending}
         aoConfirmar={() => descartar.mutate()}
         aoFechar={() => setConfirmando(false)}
       >
-        A validação fica no histórico como descartada e não poderá mais ser confirmada.
+        {importacao.podeDesfazer ? (
+          <>
+            {EFEITO_DESFAZER[importacao.tipo]} Se algum desses dados já tiver sido usado depois (por exemplo, um
+            produto importado que já vendeu), nada será alterado e o motivo será mostrado. Esta ação não pode ser
+            revertida.
+          </>
+        ) : (
+          'A validação fica no histórico como descartada e não poderá mais ser confirmada.'
+        )}
       </ConfirmacaoDialog>
       <Mensagem mensagem={mensagem} aoFechar={() => setMensagem(null)} />
     </Paper>

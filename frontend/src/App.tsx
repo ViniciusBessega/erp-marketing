@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router'
 import { RotaProtegida } from './auth/RotaProtegida'
 import { Layout } from './components/Layout'
+import { AnalisesPage } from './pages/analises/AnalisesPage'
 import { CategoriasPage } from './pages/CategoriasPage'
 import { ClientePage } from './pages/clientes/ClientePage'
 import { ClientesPage } from './pages/clientes/ClientesPage'
@@ -51,6 +52,7 @@ export default function App() {
 
           <Route element={<RotaProtegida perfil="ADMINISTRADOR" />}>
             <Route path="/produtos/novo" element={<ProdutoPage />} />
+            <Route path="/analises" element={<AnalisesPage />} />
             <Route path="/produtos-parados" element={<ProdutosParadosPage />} />
             <Route path="/categorias" element={<CategoriasPage />} />
             <Route path="/lojas" element={<LojasPage />} />

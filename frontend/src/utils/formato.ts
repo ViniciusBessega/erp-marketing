@@ -7,6 +7,18 @@ export function formatarMoeda(valor: number | null | undefined) {
   return valor == null ? '' : moeda.format(valor)
 }
 
+const numero = new Intl.NumberFormat('pt-BR')
+
+/** 12345 → "12.345"; 16.7 → "16,7" */
+export function formatarNumero(valor: number | null | undefined) {
+  return valor == null ? '' : numero.format(valor)
+}
+
+/** 16.7 (já de 0 a 100) → "16,7%" */
+export function formatarPercentual(valor: number | null | undefined) {
+  return valor == null ? '' : `${numero.format(valor)}%`
+}
+
 /** "2026-10-12" → "12/10/2026" */
 export function formatarData(data: string | null | undefined) {
   return data ? dayjs(data).format('DD/MM/YYYY') : ''

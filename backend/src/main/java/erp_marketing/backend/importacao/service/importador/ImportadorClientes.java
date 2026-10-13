@@ -23,6 +23,7 @@ import erp_marketing.backend.importacao.service.ConversorCampos;
 import erp_marketing.backend.importacao.service.ErrosImportacao;
 import erp_marketing.backend.importacao.service.ImportadorCsv;
 import erp_marketing.backend.importacao.service.LinhaCsv;
+import erp_marketing.backend.importacao.service.RastroImportacao;
 import jakarta.validation.Validator;
 
 /**
@@ -69,13 +70,15 @@ public class ImportadorClientes implements ImportadorCsv<ImportadorClientes.Clie
 	private final ClienteService clienteService;
 	private final ConsentimentoService consentimentoService;
 	private final Validator validator;
+	private final RastroImportacao rastro;
 
 	public ImportadorClientes(ClienteRepository clienteRepository, ClienteService clienteService,
-			ConsentimentoService consentimentoService, Validator validator) {
+			ConsentimentoService consentimentoService, Validator validator, RastroImportacao rastro) {
 		this.clienteRepository = clienteRepository;
 		this.clienteService = clienteService;
 		this.consentimentoService = consentimentoService;
 		this.validator = validator;
+		this.rastro = rastro;
 	}
 
 	@Override
@@ -167,6 +170,7 @@ public class ImportadorClientes implements ImportadorCsv<ImportadorClientes.Clie
 		for (ClienteImportado c : clientes) {
 			ImportadorCsv.naLinha(c.linha(), () -> {
 				Long id = clienteService.criar(c.request()).id();
+				rastro.marcar(RastroImportacao.Tabela.CLIENTE, id, importacao);
 				if (c.consentimentoEm() != null) {
 					consentimentoService.registrarAceite(id, c.consentimentoEm().atStartOfDay());
 				}

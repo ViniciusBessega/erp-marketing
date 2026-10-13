@@ -27,6 +27,7 @@ import StorefrontIcon from '@mui/icons-material/Storefront'
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale'
 import ContactsIcon from '@mui/icons-material/Contacts'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
+import InsightsIcon from '@mui/icons-material/Insights'
 import { useAuth } from '../auth/useAuth'
 import { useEmpresa } from '../hooks/useEmpresa'
 import { useMarcaNoNavegador } from '../hooks/useMarcaNoNavegador'
@@ -46,6 +47,7 @@ const ITENS_MENU: ItemMenu[] = [
   { rotulo: 'Clientes', caminho: '/clientes', icone: <ContactsIcon />, somenteAdmin: false },
   { rotulo: 'Produtos', caminho: '/produtos', icone: <InventoryIcon />, somenteAdmin: false },
   { rotulo: 'Estoque', caminho: '/estoque', icone: <WarehouseIcon />, somenteAdmin: false },
+  { rotulo: 'Análises', caminho: '/analises', icone: <InsightsIcon />, somenteAdmin: true },
   { rotulo: 'Produtos parados', caminho: '/produtos-parados', icone: <HourglassIcon />, somenteAdmin: true },
   { rotulo: 'Categorias', caminho: '/categorias', icone: <AccountTreeIcon />, somenteAdmin: true },
   { rotulo: 'Lojas', caminho: '/lojas', icone: <StorefrontIcon />, somenteAdmin: true },
