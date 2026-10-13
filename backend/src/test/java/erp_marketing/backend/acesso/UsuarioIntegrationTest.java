@@ -23,13 +23,13 @@ class UsuarioIntegrationTest extends TesteIntegracaoBase {
 	void loginRepetidoViraMensagemClaraDaConstraint() throws Exception {
 		String admin = tokenAdmin();
 		String login = unico("dup");
-		criarUsuario(admin, login, "OPERADOR");
+		criarUsuario(admin, login, "ADMINISTRADOR");
 
 		mvc.perform(post("/api/usuarios")
 				.header("Authorization", bearer(admin))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"nome": "Outro", "login": "%s", "senha": "senha12345", "perfil": "OPERADOR"}
+						{"nome": "Outro", "login": "%s", "senha": "senha12345", "perfil": "ADMINISTRADOR"}
 						""".formatted(login)))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.detail").value(TradutorConstraint.mensagemPara("uk_usuario_login")));

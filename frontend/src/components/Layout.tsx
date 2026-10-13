@@ -19,6 +19,11 @@ import PaletteIcon from '@mui/icons-material/Palette'
 import SettingsIcon from '@mui/icons-material/Settings'
 import KeyIcon from '@mui/icons-material/Key'
 import LogoutIcon from '@mui/icons-material/Logout'
+import InventoryIcon from '@mui/icons-material/Inventory2'
+import WarehouseIcon from '@mui/icons-material/Warehouse'
+import HourglassIcon from '@mui/icons-material/HourglassBottom'
+import AccountTreeIcon from '@mui/icons-material/AccountTree'
+import StorefrontIcon from '@mui/icons-material/Storefront'
 import { useAuth } from '../auth/useAuth'
 import { useEmpresa } from '../hooks/useEmpresa'
 
@@ -33,6 +38,11 @@ interface ItemMenu {
 
 const ITENS_MENU: ItemMenu[] = [
   { rotulo: 'Início', caminho: '/', icone: <HomeIcon />, somenteAdmin: false },
+  { rotulo: 'Produtos', caminho: '/produtos', icone: <InventoryIcon />, somenteAdmin: false },
+  { rotulo: 'Estoque', caminho: '/estoque', icone: <WarehouseIcon />, somenteAdmin: false },
+  { rotulo: 'Produtos parados', caminho: '/produtos-parados', icone: <HourglassIcon />, somenteAdmin: true },
+  { rotulo: 'Categorias', caminho: '/categorias', icone: <AccountTreeIcon />, somenteAdmin: true },
+  { rotulo: 'Lojas', caminho: '/lojas', icone: <StorefrontIcon />, somenteAdmin: true },
   { rotulo: 'Usuários', caminho: '/usuarios', icone: <PeopleIcon />, somenteAdmin: true },
   { rotulo: 'Dados da empresa', caminho: '/empresa', icone: <StoreIcon />, somenteAdmin: true },
   { rotulo: 'Identidade visual', caminho: '/identidade-visual', icone: <PaletteIcon />, somenteAdmin: true },

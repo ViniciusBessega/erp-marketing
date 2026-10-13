@@ -34,7 +34,35 @@ public final class TradutorConstraint {
 			Map.entry("fk_cor_marca_empresa", "Cadastre primeiro os dados da empresa."),
 			Map.entry("fk_termo_proibido_empresa", "Cadastre primeiro os dados da empresa."),
 			// importacao
-			Map.entry("fk_importacao_usuario", "Este usuário possui importações registradas e não pode ser excluído.")
+			Map.entry("fk_importacao_usuario", "Este usuário possui importações registradas e não pode ser excluído."),
+			// loja e plataformas
+			Map.entry("ck_loja_tipo", "Tipo de loja inválido."),
+			Map.entry("ck_loja_cep", "O CEP deve ter 8 dígitos."),
+			Map.entry("ck_loja_uf", "A UF deve ter 2 letras maiúsculas, ex.: RS."),
+			Map.entry("ck_loja_endereco", "Loja física ou mista exige CEP, logradouro, número, cidade, UF e horário de funcionamento."),
+			Map.entry("fk_plataforma_loja", "A loja tem plataformas cadastradas e não pode ser excluída."),
+			Map.entry("fk_usuario_loja_loja", "Loja inexistente."),
+			// categorias
+			Map.entry("ck_categoria_nivel", "As categorias podem ter no máximo 3 níveis."),
+			Map.entry("ck_categoria_raiz", "Só a categoria raiz pode ficar sem categoria pai."),
+			Map.entry("fk_categoria_pai", "A categoria tem subcategorias e não pode ser excluída. Desative-a."),
+			// produtos e imagens
+			Map.entry("ck_produto_preco", "O preço deve ser maior que zero."),
+			Map.entry("ck_produto_promocao", "Promoção inválida: informe preço promocional, início e fim juntos, "
+					+ "com o preço promocional menor que o preço e o fim igual ou depois do início."),
+			Map.entry("fk_produto_categoria", "A categoria tem produtos e não pode ser excluída. Desative-a."),
+			Map.entry("ck_produto_imagem_mime", "A imagem deve ser JPEG, PNG ou WebP."),
+			Map.entry("uk_produto_imagem_principal", "O produto já tem uma imagem principal."),
+			// estoque e movimentações
+			Map.entry("ck_estoque_quantidade", "Saldo de estoque insuficiente: o saldo não pode ficar negativo."),
+			Map.entry("ck_estoque_minimo", "O estoque mínimo não pode ser negativo."),
+			Map.entry("fk_estoque_produto", "O produto tem estoque registrado e não pode ser excluído. Desative-o."),
+			Map.entry("fk_estoque_loja", "A loja tem estoque registrado e não pode ser excluída. Desative-a."),
+			Map.entry("fk_movimentacao_estoque", "Não existe estoque deste produto nesta loja."),
+			Map.entry("ck_movimentacao_tipo", "Tipo de movimentação inválido."),
+			Map.entry("ck_movimentacao_quantidade", "A quantidade da movimentação não pode ser zero."),
+			Map.entry("ck_movimentacao_sinal", "O sinal da quantidade não combina com o tipo da movimentação."),
+			Map.entry("ck_movimentacao_venda", "Movimentação de venda ou cancelamento precisa da venda de origem.")
 	);
 
 	private TradutorConstraint() {

@@ -1,4 +1,5 @@
 // Espelho dos DTOs do pacote acesso do back-end
+import type { LojaResumo } from './loja'
 
 export type Perfil = 'ADMINISTRADOR' | 'OPERADOR'
 
@@ -14,6 +15,8 @@ export interface Usuario {
   perfil: Perfil
   ativo: boolean
   criadoEm: string
+  /** Lojas do Operador (RF04); vazia para o Administrador, que acessa todas */
+  lojas: LojaResumo[]
 }
 
 export interface LoginResposta {
@@ -27,10 +30,12 @@ export interface UsuarioCriacao {
   login: string
   senha: string
   perfil: Perfil
+  lojaIds: number[]
 }
 
 export interface UsuarioEdicao {
   nome: string
   login: string
   perfil: Perfil
+  lojaIds: number[]
 }

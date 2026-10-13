@@ -3,7 +3,9 @@ package erp_marketing.backend;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Arrays;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -43,17 +45,61 @@ public abstract class TesteIntegracaoBase {
 		return token("admin", "admin123");
 	}
 
-	/** Cria um usuário com a senha "senha12345" e devolve o id. */
-	protected long criarUsuario(String tokenAdmin, String login, String perfil) throws Exception {
+	/**
+	 * Cria um usuário com a senha "senha12345" e devolve o id.
+	 * Operador precisa de loja (RF04): se nenhuma for informada, cria uma loja física para ele.
+	 */
+	protected long criarUsuario(String tokenAdmin, String login, String perfil, long... lojaIds) throws Exception {
+		if (perfil.equals("OPERADOR") && lojaIds.length == 0) {
+			lojaIds = new long[] { criarLojaFisica(tokenAdmin) };
+		}
+		String ids = Arrays.stream(lojaIds).mapToObj(String::valueOf).collect(Collectors.joining(","));
 		String resposta = mvc.perform(post("/api/usuarios")
 				.header("Authorization", "Bearer " + tokenAdmin)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"nome": "Usuário %s", "login": "%s", "senha": "senha12345", "perfil": "%s"}
-						""".formatted(login, login, perfil)))
+						{"nome": "Usuário %s", "login": "%s", "senha": "senha12345", "perfil": "%s", "lojaIds": [%s]}
+						""".formatted(login, login, perfil, ids)))
 				.andExpect(status().isCreated())
 				.andReturn().getResponse().getContentAsString();
-		return ((Number) JsonPath.read(resposta, "$.id")).longValue();
+		return id(resposta);
+	}
+
+	/** Cria uma loja física completa (endereço e horário) e devolve o id. */
+	protected long criarLojaFisica(String tokenAdmin) throws Exception {
+		return criar(tokenAdmin, "/api/lojas", """
+				{"nome": "%s", "tipo": "FISICA", "cep": "90010-000", "logradouro": "Rua dos Andradas",
+				 "numero": "100", "cidade": "Porto Alegre", "uf": "rs", "horarioFuncionamento": "Seg a sex, 9h às 18h"}
+				""".formatted(unico("Loja")));
+	}
+
+	/** Cria uma categoria (raiz se paiId for null) e devolve o id. */
+	protected long criarCategoria(String tokenAdmin, String nome, Long paiId) throws Exception {
+		return criar(tokenAdmin, "/api/categorias", """
+				{"nome": "%s", "categoriaPaiId": %s}
+				""".formatted(nome, paiId));
+	}
+
+	/** Cria um produto sem promoção e devolve o id. */
+	protected long criarProduto(String tokenAdmin, long categoriaId, String nome) throws Exception {
+		return criar(tokenAdmin, "/api/produtos", """
+				{"categoriaId": %d, "nome": "%s", "preco": 99.90}
+				""".formatted(categoriaId, nome));
+	}
+
+	/** POST que deve responder 201; devolve o "id" da resposta. */
+	protected long criar(String token, String url, String json) throws Exception {
+		String resposta = mvc.perform(post(url)
+				.header("Authorization", bearer(token))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(json))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		return id(resposta);
+	}
+
+	protected static long id(String json) {
+		return ((Number) JsonPath.read(json, "$.id")).longValue();
 	}
 
 	protected static String unico(String prefixo) {

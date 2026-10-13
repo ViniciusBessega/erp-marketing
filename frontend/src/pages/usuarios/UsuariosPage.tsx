@@ -59,7 +59,12 @@ export function UsuariosPage() {
   const salvar = useMutation({
     mutationFn: (dados: DadosUsuario) =>
       emEdicao
-        ? editarUsuario(emEdicao.id, { nome: dados.nome, login: dados.login, perfil: dados.perfil })
+        ? editarUsuario(emEdicao.id, {
+            nome: dados.nome,
+            login: dados.login,
+            perfil: dados.perfil,
+            lojaIds: dados.lojaIds,
+          })
         : criarUsuario(dados),
     onSuccess: () => {
       setFormAberto(false)
@@ -103,6 +108,15 @@ export function UsuariosPage() {
       width: 150,
       sortable: false,
       valueGetter: (valor: Perfil) => PERFIS.find((p) => p.valor === valor)?.rotulo,
+    },
+    {
+      field: 'lojas',
+      headerName: 'Lojas',
+      flex: 1,
+      sortable: false,
+      // O Administrador acessa todas as lojas; o Operador, só as vinculadas (RF04)
+      valueGetter: (_valor, row) =>
+        row.perfil === 'ADMINISTRADOR' ? 'Todas' : row.lojas.map((l) => l.nome).join(', '),
     },
     {
       field: 'ativo',

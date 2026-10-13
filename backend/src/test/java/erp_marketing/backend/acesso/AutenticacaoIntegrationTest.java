@@ -88,12 +88,13 @@ class AutenticacaoIntegrationTest extends TesteIntegracaoBase {
 		mvc.perform(get("/api/configuracoes").header("Authorization", bearer(tokenDoRebaixado)))
 				.andExpect(status().isOk());
 
+		long loja = criarLojaFisica(admin);
 		mvc.perform(put("/api/usuarios/" + id)
 				.header("Authorization", bearer(admin))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"nome": "Rebaixado", "login": "%s", "perfil": "OPERADOR"}
-						""".formatted(login)))
+						{"nome": "Rebaixado", "login": "%s", "perfil": "OPERADOR", "lojaIds": [%d]}
+						""".formatted(login, loja)))
 				.andExpect(status().isOk());
 
 		// o token ainda diz ADMINISTRADOR, mas o perfil usado é o do banco

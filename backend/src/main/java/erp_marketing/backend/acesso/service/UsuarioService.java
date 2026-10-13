@@ -1,6 +1,7 @@
 package erp_marketing.backend.acesso.service;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
@@ -19,18 +20,23 @@ import erp_marketing.backend.acesso.repository.UsuarioRepository;
 import erp_marketing.backend.comum.erro.NegocioException;
 import erp_marketing.backend.comum.erro.RecursoNaoEncontradoException;
 import erp_marketing.backend.comum.seguranca.UsuarioLogado;
+import erp_marketing.backend.loja.entity.Loja;
+import erp_marketing.backend.loja.repository.LojaRepository;
 import jakarta.persistence.criteria.Predicate;
 
-/** Cadastro de usuários (RF02) e senhas (RF05). */
+/** Cadastro de usuários (RF02), vínculo com lojas (RF04) e senhas (RF05). */
 @Service
 public class UsuarioService {
 
 	private final UsuarioRepository usuarioRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final LojaRepository lojaRepository;
 
-	public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder) {
+	public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder,
+			LojaRepository lojaRepository) {
 		this.usuarioRepository = usuarioRepository;
 		this.passwordEncoder = passwordEncoder;
+		this.lojaRepository = lojaRepository;
 	}
 
 	@Transactional(readOnly = true)
@@ -64,6 +70,7 @@ public class UsuarioService {
 		usuario.setLogin(request.login().trim());
 		usuario.setSenhaHash(passwordEncoder.encode(request.senha()));
 		usuario.setPerfil(request.perfil());
+		definirLojas(usuario, request.lojaIds());
 		// saveAndFlush: o INSERT acontece aqui, e um login repetido (uk_usuario_login)
 		// vira DataIntegrityViolationException, traduzida pelo TratadorGlobalErros
 		return UsuarioResponse.de(usuarioRepository.saveAndFlush(usuario));
@@ -80,7 +87,28 @@ public class UsuarioService {
 		usuario.setNome(request.nome().trim());
 		usuario.setLogin(request.login().trim());
 		usuario.setPerfil(request.perfil());
+		definirLojas(usuario, request.lojaIds());
 		return UsuarioResponse.de(usuarioRepository.saveAndFlush(usuario));
+	}
+
+	/**
+	 * RF04: o Operador precisa de ao menos uma loja ativa. O Administrador acessa todas,
+	 * então a lista dele fica vazia.
+	 */
+	private void definirLojas(Usuario usuario, List<Long> lojaIds) {
+		usuario.getLojas().clear();
+		if (usuario.getPerfil() == Perfil.ADMINISTRADOR) {
+			return;
+		}
+		List<Long> ids = lojaIds == null ? List.of() : lojaIds;
+		List<Loja> lojas = lojaRepository.findAllById(ids);
+		if (lojas.size() != new HashSet<>(ids).size()) {
+			throw new NegocioException("Uma das lojas informadas não existe.");
+		}
+		if (lojas.stream().noneMatch(Loja::isAtivo)) {
+			throw new NegocioException("Vincule o Operador a pelo menos uma loja ativa.");
+		}
+		usuario.getLojas().addAll(lojas);
 	}
 
 	@Transactional
