@@ -94,7 +94,17 @@ public final class TradutorConstraint {
 			Map.entry("fk_item_venda_produto", "O produto tem vendas registradas e não pode ser excluído. Desative-o."),
 			Map.entry("ck_item_venda_quantidade", "A quantidade do item deve ser maior que zero."),
 			Map.entry("ck_item_venda_preco", "O preço unitário não pode ser negativo."),
-			Map.entry("ck_item_venda_desconto", "O desconto do item não pode ser negativo nem maior que o valor da linha.")
+			Map.entry("ck_item_venda_desconto", "O desconto do item não pode ser negativo nem maior que o valor da linha."),
+			// datas comemorativas
+			Map.entry("ck_data_comemorativa_tipo", "Tipo de regra da data comemorativa inválido."),
+			Map.entry("ck_data_comemorativa_dia", "O dia deve ser de 1 a 31."),
+			Map.entry("ck_data_comemorativa_mes", "O mês deve ser de 1 a 12."),
+			Map.entry("ck_data_comemorativa_ordem", "A ordem da semana deve ser de 1 a 5."),
+			Map.entry("ck_data_comemorativa_dia_semana", "O dia da semana deve ser de 1 (segunda) a 7 (domingo)."),
+			Map.entry("ck_data_comemorativa_antecedencia", "A antecedência deve ser maior que zero."),
+			Map.entry("ck_data_comemorativa_regra", "Data fixa usa dia e mês; n-ésimo dia da semana usa ordem, dia da semana e mês; "
+					+ "Páscoa, Carnaval e Black Friday não usam nenhum desses campos."),
+			Map.entry("fk_campanha_data", "A data comemorativa tem campanhas e não pode ser excluída. Desative-a.")
 	);
 
 	private TradutorConstraint() {
