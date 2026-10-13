@@ -35,6 +35,7 @@ public final class TradutorConstraint {
 			Map.entry("fk_termo_proibido_empresa", "Cadastre primeiro os dados da empresa."),
 			// importacao
 			Map.entry("fk_importacao_usuario", "Este usuário possui importações registradas e não pode ser excluído."),
+			Map.entry("ck_importacao_linhas", "Contagem de linhas da importação inválida."),
 			// loja e plataformas
 			Map.entry("ck_loja_tipo", "Tipo de loja inválido."),
 			Map.entry("ck_loja_cep", "O CEP deve ter 8 dígitos."),
@@ -88,6 +89,7 @@ public final class TradutorConstraint {
 			Map.entry("ck_venda_total", "O total da venda não pode ser negativo."),
 			Map.entry("ck_venda_status", "Situação da venda inválida."),
 			Map.entry("ck_venda_cancelamento", "Venda cancelada precisa da data e de quem cancelou."),
+			Map.entry("uk_venda_codigo_importacao", "Já existe uma venda importada com este código."),
 			Map.entry("fk_item_venda_produto", "O produto tem vendas registradas e não pode ser excluído. Desative-o."),
 			Map.entry("ck_item_venda_quantidade", "A quantidade do item deve ser maior que zero."),
 			Map.entry("ck_item_venda_preco", "O preço unitário não pode ser negativo."),

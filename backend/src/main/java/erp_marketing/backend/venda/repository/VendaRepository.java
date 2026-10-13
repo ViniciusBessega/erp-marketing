@@ -1,5 +1,7 @@
 package erp_marketing.backend.venda.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -15,6 +17,10 @@ import erp_marketing.backend.venda.entity.Venda;
 import jakarta.persistence.LockModeType;
 
 public interface VendaRepository extends JpaRepository<Venda, Long>, JpaSpecificationExecutor<Venda> {
+
+	/** Dos códigos informados, os que já pertencem a alguma venda importada (V4). */
+	@Query("select v.codigoImportacao from Venda v where v.codigoImportacao in :codigos")
+	List<String> codigosJaImportados(Collection<String> codigos);
 
 	/**
 	 * Listagem com filtros. O @EntityGraph traz loja, cliente, plataforma e usuário na mesma consulta,

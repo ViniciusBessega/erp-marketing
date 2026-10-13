@@ -70,6 +70,8 @@ spring.jpa.open-in-view=false
 
 - 26 tabelas em 4 domínios: (1) acesso, configuração, empresa, importação; (2) lojas, produtos, estoque; (3) clientes e vendas; (4) campanhas e IA.
 - `V2__dados_iniciais.sql` insere `configuracao` (id 1) e o calendário comercial (`data_comemorativa` com `padrao_sistema = true`).
+- `V3__cliente_pessoa_juridica.sql`: o cliente pode ser pessoa física ou jurídica (`cliente.tipo_pessoa` = `FISICA`/`JURIDICA`, padrão `FISICA`). Para empresa, `nome` guarda a razão social, `cnpj` é obrigatório (formato alfanumérico da Receita: 12 caracteres `[0-9A-Z]` + 2 dígitos, `ck_cliente_cnpj`, único em `uk_cliente_cnpj`) e `inscricao_estadual` e `nome_fantasia` são opcionais. `ck_cliente_pessoa` garante que cada tipo preenche só os campos dele: empresa não tem CPF, data de nascimento nem gênero e não é anonimizada (a LGPD protege só pessoas físicas). O consentimento LGPD também não se aplica a empresa, mas isso é garantido pela aplicação.
+- `V4__venda_codigo_importacao.sql`: `venda.codigo_importacao` (opcional) guarda o código da venda no sistema de origem quando ela vem da importação CSV. O índice único parcial `uk_venda_codigo_importacao` impede importar a mesma venda duas vezes.
 - **Nunca altere uma migration já aplicada.** Toda mudança de schema é uma nova migration (`V3__descricao.sql`, ...). O Hibernate **não cria nem altera tabelas** (`ddl-auto=validate`); se uma entidade não bater com o schema, a aplicação não sobe.
 
 ### Regras que o banco já garante (não reimplementar, mas tratar o erro)
@@ -192,6 +194,7 @@ int dia = ((h + l - 7 * m + 114) % 31) + 1;
 - Análises (RF37–RF40) são **consultas agregadas** sobre `venda` + `item_venda` (sem tabelas próprias), sempre excluindo vendas `CANCELADA` (RN07):
   - "O quê e quando" (RF37): **todas** as vendas válidas, inclusive anônimas — produtos e categorias mais vendidos, sazonalidade mensal, dia da semana, hora, ticket médio, forma de pagamento, desempenho por loja e canal.
   - "Quem" (RF38): **só** vendas com cliente que tinha consentimento ativo e não está anonimizado — gênero, faixa etária e cidade cruzados com produto e categoria (RN04, RN05, RN28).
+  - Vendas para cliente **pessoa jurídica** ficam fora dos cruzamentos de gênero e faixa etária, porque empresa não tem esses dados (V3).
   - Idade calculada **na data da venda** e agrupada em faixas 18–24, 25–34, 35–44, 45–54, 55+ (RN06). Dados derivados (idade, faixa, variação percentual, data comemorativa do ano) nunca são gravados.
   - Produto parado (RF26): saldo > 0 na loja e sem venda há `configuracao.dias_produto_parado` dias.
 - Resultado da campanha (RF60, RN27): só para `PUBLICADA`, após o fim da janela; compara quantidade e receita do produto principal na loja-alvo nos N dias antes e depois de `publicada_em` (N = `configuracao.janela_resultado_dias`, gravado em `resultado_campanha.janela_dias`). Indica associação, não causalidade.
@@ -278,7 +281,7 @@ Financeiro, fiscal (NF-e), estoque avançado (lotes, validade, custo médio, inv
 | RF24 | Baixar o estoque automaticamente ao registrar uma venda e devolvê-lo ao cancelá-la. |
 | RF25 | Consultar o saldo e o histórico de movimentações por produto e loja. |
 | RF26 | Identificar produtos parados (com saldo e sem venda há um número de dias configurável) para sugestão de campanha. |
-| RF27 | Cadastrar, editar e desativar clientes com nome, CPF (opcional), e-mail, telefone, data de nascimento, gênero (feminino, masculino, outro, prefiro não informar), cidade, UF e país. |
+| RF27 | Cadastrar, editar e desativar clientes pessoa física ou jurídica. Pessoa física: nome, CPF (opcional), e-mail, telefone, data de nascimento, gênero (feminino, masculino, outro, prefiro não informar), cidade, UF e país. Pessoa jurídica: razão social, CNPJ (obrigatório), inscrição estadual e nome fantasia (opcionais), e-mail, telefone, cidade, UF e país. |
 | RF28 | Registrar o consentimento LGPD do cliente (aceite e data) para uso dos dados em análises de marketing. |
 | RF29 | Registrar a revogação do consentimento LGPD (data), a pedido do cliente, a qualquer momento. |
 | RF30 | Anonimizar os dados pessoais de um cliente a pedido do titular, mantendo as vendas dele no histórico como anônimas. |
@@ -375,3 +378,4 @@ Financeiro, fiscal (NF-e), estoque avançado (lotes, validade, custo médio, inv
 - Prefira código simples e didático: este código será descrito no artigo e defendido na banca.
 - Rode `mvnw test` (back) e `npm run build` (front) antes de dar uma etapa por concluída.
 - Mensagens de commit e comentários em português.
+

@@ -83,6 +83,10 @@ public class Venda {
 	@JoinColumn(name = "cancelada_por")
 	private Usuario canceladaPor;
 
+	/** Código da venda no sistema de origem, quando veio da importação CSV (V4). Nulo nas vendas da tela. */
+	@Column(name = "codigo_importacao", length = 60)
+	private String codigoImportacao;
+
 	// Os itens são gravados junto com a venda (cascade). Sem orphanRemoval: venda não é editada, só cancelada.
 	@OneToMany(mappedBy = "venda", cascade = CascadeType.PERSIST)
 	@OrderBy("id")

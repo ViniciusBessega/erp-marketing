@@ -9,6 +9,9 @@ import { EmpresaPage } from './pages/EmpresaPage'
 import { EstoquePage } from './pages/estoque/EstoquePage'
 import { ProdutosParadosPage } from './pages/estoque/ProdutosParadosPage'
 import { IdentidadeVisualPage } from './pages/IdentidadeVisualPage'
+import { ImportacaoPage } from './pages/importacao/ImportacaoPage'
+import { ImportacoesPage } from './pages/importacao/ImportacoesPage'
+import { NovaImportacaoPage } from './pages/importacao/NovaImportacaoPage'
 import { InicioPage } from './pages/InicioPage'
 import { LojasPage } from './pages/lojas/LojasPage'
 import { LoginPage } from './pages/LoginPage'
@@ -51,6 +54,9 @@ export default function App() {
             <Route path="/produtos-parados" element={<ProdutosParadosPage />} />
             <Route path="/categorias" element={<CategoriasPage />} />
             <Route path="/lojas" element={<LojasPage />} />
+            <Route path="/importacoes" element={<ImportacoesPage />} />
+            <Route path="/importacoes/nova" element={<NovaImportacaoPage />} />
+            <Route path="/importacoes/:id" element={<ImportacaoPage />} />
             <Route path="/usuarios" element={<UsuariosPage />} />
             <Route path="/empresa" element={<EmpresaPage />} />
             <Route path="/identidade-visual" element={<IdentidadeVisualPage />} />

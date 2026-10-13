@@ -23,7 +23,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Importação de arquivo CSV (RF35, RF36). Usada a partir da etapa 4. */
+/** Importação de arquivo CSV (RF35, RF36): validada, depois confirmada ou descartada. */
 @Entity
 @Table(name = "importacao")
 @Getter

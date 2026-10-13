@@ -16,4 +16,8 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long>, JpaSpec
 	@Query("select p.categoria.id, count(p) from Produto p group by p.categoria.id")
 	List<Object[]> contarPorCategoria();
 
+	/** Nome e categoria de todos os produtos (importação CSV): cada linha é [nome, categoriaId]. */
+	@Query("select p.nome, p.categoria.id from Produto p")
+	List<Object[]> listarNomesECategorias();
+
 }
