@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Fila das tarefas demoradas da SLM (carga inicial e comparação de modelos), executadas em segundo plano,
- * UMA de cada vez: em CPU, dois modelos gerando ao mesmo tempo dividem o processador e distorcem os tempos
- * medidos. A tela acompanha o progresso consultando o servidor de tempos em tempos.
+ * Fila dos pedidos à SLM que rodam em segundo plano (sugestões, briefings, carga inicial e comparação de
+ * modelos), executados UM de cada vez: em CPU, dois pedidos ao mesmo tempo dividem o processador, ficam os dois
+ * mais lentos e distorcem os tempos medidos. Quem pede recebe a resposta na hora e a tela acompanha a situação.
  */
 @Component
 public class FilaSlm {

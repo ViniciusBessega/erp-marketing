@@ -89,6 +89,10 @@ export interface CargaInicial {
   progresso: ProgressoCarga
   ultimaCarga: ContextoSlmResumo | null
   diagnostico: DiagnosticoInicial | null
+  /** Depois de quantos dias a tela sugere refazer a carga (app.slm.dias-atualizar-carga). */
+  diasParaAtualizar: number
+  /** A última carga que deu certo passou desse prazo. */
+  atualizacaoRecomendada: boolean
 }
 
 // ---------------------------------------------------------------- comparação de modelos

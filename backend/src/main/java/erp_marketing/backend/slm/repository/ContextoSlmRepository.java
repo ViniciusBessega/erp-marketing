@@ -14,4 +14,7 @@ public interface ContextoSlmRepository extends JpaRepository<ContextoSlm, Long>,
 	Optional<ContextoSlm> findFirstByFinalidadeAndRespostaIsNotNullAndErroIsNullOrderByIdDesc(
 			FinalidadeContexto finalidade);
 
+	/** Se já houve algum envio desta finalidade, com sucesso ou não. */
+	boolean existsByFinalidade(FinalidadeContexto finalidade);
+
 }

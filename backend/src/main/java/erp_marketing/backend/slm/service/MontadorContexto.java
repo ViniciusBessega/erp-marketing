@@ -1,5 +1,7 @@
 package erp_marketing.backend.slm.service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,11 +38,8 @@ import erp_marketing.backend.loja.repository.LojaRepository;
 import erp_marketing.backend.slm.service.DadosSlm.Candidato;
 import erp_marketing.backend.slm.service.DadosSlm.Clientes;
 import erp_marketing.backend.slm.service.DadosSlm.Confianca;
-import erp_marketing.backend.slm.service.DadosSlm.Cruzamento;
 import erp_marketing.backend.slm.service.DadosSlm.Empresa;
 import erp_marketing.backend.slm.service.DadosSlm.Exemplo;
-import erp_marketing.backend.slm.service.DadosSlm.Identificacao;
-import erp_marketing.backend.slm.service.DadosSlm.Linha;
 import erp_marketing.backend.slm.service.DadosSlm.LojaHistorico;
 import erp_marketing.backend.slm.service.DadosSlm.ParaCampanha;
 import erp_marketing.backend.slm.service.DadosSlm.ParaCargaInicial;
@@ -51,17 +50,19 @@ import erp_marketing.backend.slm.service.DadosSlm.VariacaoCategoria;
 /**
  * Monta os dados que vão para a SLM (RF46–RF51) reaproveitando as análises das etapas anteriores:
  * RF37 (AnaliseVendasService), RF38 e RF39 (AnaliseClientesService), RF45 (oportunidade da data comemorativa).
- * As listas são cortadas para caber na janela de contexto do modelo.
+ * As listas são cortadas e escritas como textos curtos: em CPU, cada token enviado custa tempo de leitura ao
+ * modelo (~20 tokens por segundo num processador de 4 núcleos).
  * <p>
  * Nada aqui lê a tabela cliente diretamente nem devolve dado pessoal (RN13): as análises já vêm agregadas.
  */
 @Service
 public class MontadorContexto {
 
-	private static final int LIMITE_RANKING = 10;
-	private static final int LIMITE_RANKING_CARGA = 5;
-	private static final int LIMITE_CRUZAMENTOS_POR_PERFIL = 3;
-	private static final int LIMITE_CATEGORIAS_DATA = 10;
+	private static final int LIMITE_RANKING = 5;
+	private static final int LIMITE_HORARIOS = 5;
+	private static final int LIMITE_CIDADES = 5;
+	private static final int LIMITE_CRUZAMENTOS_POR_PERFIL = 2;
+	private static final int LIMITE_CATEGORIAS_DATA = 5;
 	private static final int LIMITE_EXEMPLOS = 3;
 	/** A carga inicial olha até 24 meses para trás (o "histórico completo", sem estourar o contexto). */
 	private static final int MESES_CARGA_INICIAL = 24;
@@ -93,9 +94,9 @@ public class MontadorContexto {
 			OportunidadeResponse oportunidade) {
 		FiltroAnalise filtro = new FiltroAnalise(null, null, lojaId, null);
 		AnaliseClientesResponse clientes = analiseClientes.analisar(filtro);
-		return new ParaCampanha(LocalDate.now(), empresa(), loja(obterLoja(lojaId)), pedido, confianca(lojaId),
-				vendas(filtro, LIMITE_RANKING), clientes(clientes), identificacao(clientes), candidatos,
-				dataComemorativa(oportunidade), exemplos());
+		return new ParaCampanha(LocalDate.now(), empresa(), loja(obterLoja(lojaId)), confianca(lojaId),
+				vendas(filtro), clientes(clientes), identificacao(clientes), exemplos(),
+				dataComemorativa(oportunidade), candidatos, pedido);
 	}
 
 	/**
@@ -109,8 +110,7 @@ public class MontadorContexto {
 		List<Loja> lojas = lojaRepository.findByAtivoTrueOrderByNome();
 		List<LojaHistorico> historicos = new ArrayList<>();
 		for (Loja l : lojas) {
-			historicos.add(new LojaHistorico(loja(l),
-					vendas(new FiltroAnalise(inicio, hoje, l.getId(), null), LIMITE_RANKING_CARGA)));
+			historicos.add(new LojaHistorico(loja(l), vendas(new FiltroAnalise(inicio, hoje, l.getId(), null))));
 			aoTerminarLoja.accept(historicos.size());
 		}
 		AnaliseClientesResponse clientes = analiseClientes.analisar(new FiltroAnalise(inicio, hoje, null, null));
@@ -179,61 +179,104 @@ public class MontadorContexto {
 				l.getTipo().temEnderecoFisico() ? l.getHorarioFuncionamento() : null, plataformas);
 	}
 
-	/** RF37 do filtro. Horas e formas de pagamento sem venda ficam de fora, para economizar contexto. */
-	private Vendas vendas(FiltroAnalise filtro, int limiteRanking) {
+	/**
+	 * RF37 do filtro, em textos curtos. Ficam de fora, para economizar contexto: os meses antes da primeira
+	 * venda, as horas e formas de pagamento sem venda e as horas que não estão entre as que mais vendem.
+	 */
+	private Vendas vendas(FiltroAnalise filtro) {
 		ResumoVendas resumo = analiseVendas.resumo(filtro);
+		List<Indicador> meses = analiseVendas.porMes(filtro).stream()
+				.dropWhile(m -> m.vendas() == 0)
+				.toList();
+		List<Indicador> horarios = analiseVendas.porHora(filtro).stream()
+				.filter(h -> h.vendas() > 0)
+				.sorted(Comparator.comparingLong(Indicador::vendas).reversed())
+				.limit(LIMITE_HORARIOS)
+				.toList();
 		return new Vendas(filtro.dataInicio(), filtro.dataFim(), resumo.vendas(), resumo.quantidade(),
-				resumo.receita(), resumo.ticketMedio(),
-				ranking(analiseVendas.produtosMaisVendidos(filtro, limiteRanking)),
-				ranking(analiseVendas.categoriasMaisVendidas(filtro, limiteRanking)),
-				linhas(analiseVendas.porMes(filtro), false),
-				linhas(analiseVendas.porDiaSemana(filtro), false),
-				linhas(analiseVendas.porHora(filtro), true),
-				linhas(analiseVendas.porFormaPagamento(filtro), true),
+				reais(resumo.receita()), resumo.ticketMedio(),
+				ranking(analiseVendas.produtosMaisVendidos(filtro, LIMITE_RANKING)),
+				ranking(analiseVendas.categoriasMaisVendidas(filtro, LIMITE_RANKING)),
+				meses.stream().map(m -> texto(m.rotulo(), m.vendas(), null, m.receita())).toList(),
+				analiseVendas.porDiaSemana(filtro).stream()
+						.map(d -> texto(d.rotulo(), d.vendas(), null, d.receita())).toList(),
+				horarios.stream().map(h -> texto(h.rotulo(), h.vendas(), null, null)).toList(),
+				analiseVendas.porFormaPagamento(filtro).stream()
+						.filter(f -> f.vendas() > 0)
+						.map(f -> texto(f.rotulo(), f.vendas(), null, null)).toList(),
 				analiseVendas.porLojaECanal(filtro).stream()
-						.map(d -> new Linha(d.lojaNome() + " – " + rotuloCanal(d.canal().name()), d.vendas(), null,
+						.map(d -> texto(d.lojaNome() + " – " + rotuloCanal(d.canal().name()), d.vendas(), null,
 								d.receita()))
 						.toList());
 	}
 
-	private static List<Linha> ranking(List<RankingItem> itens) {
-		return itens.stream().map(i -> new Linha(i.nome(), null, i.quantidade(), i.receita())).toList();
+	/** "Mousepad gamer: 9 un., R$ 620". */
+	private static List<String> ranking(List<RankingItem> itens) {
+		return itens.stream().map(i -> texto(i.nome(), null, i.quantidade(), i.receita())).toList();
 	}
 
-	private static List<Linha> linhas(List<Indicador> indicadores, boolean soComVenda) {
-		return indicadores.stream()
-				.filter(i -> !soComVenda || i.vendas() > 0)
-				.map(i -> new Linha(i.rotulo(), i.vendas(), i.quantidade(), i.receita()))
-				.toList();
+	/**
+	 * Uma linha de agregado como texto curto: "Sexta: 21 vendas, R$ 39445". A receita vai sem centavos e sem
+	 * separador de milhar (o ponto confundiria o modelo com a vírgula decimal).
+	 */
+	static String texto(String rotulo, Long vendas, Long unidades, BigDecimal receita) {
+		List<String> partes = new ArrayList<>();
+		if (vendas != null) {
+			partes.add(vendas + (vendas == 1 ? " venda" : " vendas"));
+		}
+		if (unidades != null) {
+			partes.add(unidades + " un.");
+		}
+		if (receita != null) {
+			partes.add("R$ " + reais(receita).toPlainString());
+		}
+		return rotulo + ": " + String.join(", ", partes);
 	}
 
-	/** RF38: perfis com venda e os cruzamentos com categoria (os 3 itens mais vendidos de cada perfil). */
+	private static BigDecimal reais(BigDecimal valor) {
+		return valor == null ? null : valor.setScale(0, RoundingMode.HALF_UP);
+	}
+
+	/** RF38: perfis com venda e as categorias que cada perfil mais compra. */
 	private static Clientes clientes(AnaliseClientesResponse c) {
-		return new Clientes(c.vendasDemografico(), c.vendasCidade(), linhas(c.generos(), true),
-				linhas(c.faixasEtarias(), true), linhas(c.cidades(), true),
+		return new Clientes(c.vendasDemografico(), c.vendasCidade(), perfis(c.generos()),
+				perfis(c.faixasEtarias()), perfis(c.cidades()).stream().limit(LIMITE_CIDADES).toList(),
 				cruzamentos(c.generoPorCategoria()), cruzamentos(c.faixaPorCategoria()));
 	}
 
-	private static List<Cruzamento> cruzamentos(List<CruzamentoPerfil> linhas) {
+	/** "Feminino: 16 vendas" (só os perfis com venda). */
+	private static List<String> perfis(List<Indicador> indicadores) {
+		return indicadores.stream()
+				.filter(i -> i.vendas() > 0)
+				.map(i -> texto(i.rotulo(), i.vendas(), null, null))
+				.toList();
+	}
+
+	/** Um texto por perfil: "45–54: Desktops (12 un.), Periféricos Gamer (8 un.)". */
+	private static List<String> cruzamentos(List<CruzamentoPerfil> linhas) {
 		Map<String, List<CruzamentoPerfil>> porPerfil = linhas.stream()
 				.collect(Collectors.groupingBy(CruzamentoPerfil::perfilRotulo, LinkedHashMap::new,
 						Collectors.toList()));
-		return porPerfil.values().stream()
-				.flatMap(itens -> itens.stream().limit(LIMITE_CRUZAMENTOS_POR_PERFIL))
-				.map(l -> new Cruzamento(l.perfilRotulo(), l.itemNome(), l.quantidade()))
+		return porPerfil.entrySet().stream()
+				.map(e -> e.getKey() + ": " + e.getValue().stream()
+						.limit(LIMITE_CRUZAMENTOS_POR_PERFIL)
+						.map(l -> l.itemNome() + " (" + l.quantidade() + " un.)")
+						.collect(Collectors.joining(", ")))
 				.toList();
 	}
 
 	/** RF39: o percentual de vendas identificadas, para a SLM pesar menos o perfil quando ele for pouco confiável. */
-	private static List<Identificacao> identificacao(AnaliseClientesResponse c) {
+	private static List<String> identificacao(AnaliseClientesResponse c) {
 		return c.identificacao().stream()
 				.map(MontadorContexto::identificacao)
 				.toList();
 	}
 
-	private static Identificacao identificacao(PercentualIdentificadas p) {
-		return new Identificacao(p.lojaNome(), rotuloCanal(p.canal().name()), p.vendas(),
-				p.percentualDemografico(), p.percentualCidade());
+	/** "Loja Centro – Balcão: 120 vendas; 55.8% com gênero e idade; 67.5% com cidade". */
+	private static String identificacao(PercentualIdentificadas p) {
+		String canal = p.canal() == null ? "todos os canais" : rotuloCanal(p.canal().name());
+		return p.lojaNome() + " – " + canal + ": " + p.vendas() + " vendas; " + p.percentualDemografico()
+				+ "% com gênero e idade; " + p.percentualCidade() + "% com cidade";
 	}
 
 	/** RF45: a data e as categorias que mais venderam na mesma data do ano anterior. */

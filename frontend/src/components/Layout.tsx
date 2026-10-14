@@ -32,6 +32,8 @@ import EventIcon from '@mui/icons-material/Event'
 import CampaignIcon from '@mui/icons-material/Campaign'
 import PsychologyIcon from '@mui/icons-material/Psychology'
 import { useAuth } from '../auth/useAuth'
+import { AvisoCargaIa } from './AvisoCargaIa'
+import { TarefasIa } from './TarefasIa'
 import { useEmpresa } from '../hooks/useEmpresa'
 import { useMarcaNoNavegador } from '../hooks/useMarcaNoNavegador'
 
@@ -82,6 +84,8 @@ export function Layout() {
           <Typography variant="h6" sx={{ flexGrow: 1 }}>
             {empresa?.nome ?? 'ERP Marketing'}
           </Typography>
+          {/* Pedidos à IA em segundo plano: só o Administrador gera campanhas */}
+          {ehAdministrador && <TarefasIa />}
           <Typography sx={{ mr: 2 }}>
             {usuario?.nome} ({usuario?.perfil === 'ADMINISTRADOR' ? 'Administrador' : 'Operador'})
           </Typography>
@@ -113,6 +117,8 @@ export function Layout() {
 
       <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
         <Toolbar />
+        {/* Só monta para o Administrador: o Operador não tem acesso à IA e a consulta daria 403 */}
+        {ehAdministrador && <AvisoCargaIa />}
         <Outlet />
       </Box>
     </Box>

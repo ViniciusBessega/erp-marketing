@@ -60,10 +60,9 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 
 	@Test
 	void criaRascunhoComBriefingERegistraOEnvio() throws Exception {
-		String resposta = pedirCampanha(admin, """
+		String resposta = campanhaGerada(admin, """
 				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED", "categoriaId": %d}
 				""".formatted(loja, folha))
-				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.status").value("RASCUNHO"))
 				.andExpect(jsonPath("$.origem").value("MANUAL"))
 				.andExpect(jsonPath("$.produtoId").value(produto))
@@ -107,10 +106,9 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 				 "itens": [{"produtoId": %d, "quantidade": 1, "precoUnitario": 99.90}]}
 				""".formatted(loja, cliente, LocalDateTime.now().minusHours(1).withNano(0), produto));
 
-		String resposta = pedirCampanha(admin, """
+		String resposta = campanhaGerada(admin, """
 				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "FACEBOOK", "formato": "STORIES", "produtoId": %d}
 				""".formatted(loja, produto))
-				.andExpect(status().isCreated())
 				.andReturn().getResponse().getContentAsString();
 		long envio = ((Number) JsonPath.read(resposta, "$.envio.id")).longValue();
 
@@ -155,11 +153,12 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 	@Test
 	void respostaInvalidaDuasVezesNaoCriaCampanha() throws Exception {
 		modelo.enfileirar("isto não é JSON", "{\"produtoId\": 999999}");
-		pedirCampanha(admin, """
+		String tarefa = tarefaTerminada(admin, pedirCampanha(admin, """
 				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED"}
-				""".formatted(loja))
-				.andExpect(status().isBadGateway())
-				.andExpect(jsonPath("$.detail").value(containsString("duas respostas fora do formato")));
+				""".formatted(loja)));
+		assertThat((String) JsonPath.read(tarefa, "$.situacao")).isEqualTo("ERRO");
+		assertThat((String) JsonPath.read(tarefa, "$.erro")).contains("duas respostas fora do formato");
+		assertThat((Object) JsonPath.read(tarefa, "$.campanhaId")).isNull();
 
 		mvc.perform(get(URL).param("lojaId", String.valueOf(loja)).header("Authorization", bearer(admin)))
 				.andExpect(jsonPath("$.page.totalElements").value(0));
@@ -175,10 +174,9 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 	@Test
 	void novaTentativaDizAoModeloOQueCorrigir() throws Exception {
 		modelo.enfileirar("lixo");
-		pedirCampanha(admin, """
+		campanhaGerada(admin, """
 				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED", "categoriaId": %d}
 				""".formatted(loja, folha))
-				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.envio.tentativa").value(2));
 		assertThat(modelo.pedidos()).hasSize(2);
 		assertThat(modelo.pedidos().get(1).mensagem()).contains("ATENÇÃO: sua resposta anterior foi recusada");
@@ -187,41 +185,47 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 	@Test
 	void avisaQuandoOsTokensPassamDe90PorCentoDoContexto() throws Exception {
 		modelo.tokensEntrada(7500);
-		pedirCampanha(admin, """
+		campanhaGerada(admin, """
 				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED", "categoriaId": %d}
 				""".formatted(loja, folha))
-				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.envio.tokensEntrada").value(7500))
 				.andExpect(jsonPath("$.envio.alertaContexto").value(true));
 	}
 
 	@Test
 	void sugestoesUsamSoProdutosComSaldo() throws Exception {
-		mvc.perform(post(URL + "/sugestoes").header("Authorization", bearer(admin))
+		String tarefa = tarefaTerminada(admin, mvc.perform(post(URL + "/sugestoes")
+				.header("Authorization", bearer(admin))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"lojaId": %d, "categoriaId": %d}
-						""".formatted(loja, folha)))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.sugestoes[0].produtoId").value(produto))
-				.andExpect(jsonPath("$.sugestoes[0].saldo").value(10))
-				.andExpect(jsonPath("$.baixaConfianca").value(true))
-				.andExpect(jsonPath("$.contextoSlmId").isNumber());
+						""".formatted(loja, folha))));
+		assertThat((String) JsonPath.read(tarefa, "$.situacao")).isEqualTo("CONCLUIDA");
+		assertThat(((Number) JsonPath.read(tarefa, "$.sugestoes.sugestoes[0].produtoId")).longValue())
+				.isEqualTo(produto);
+		assertThat((Integer) JsonPath.read(tarefa, "$.sugestoes.sugestoes[0].saldo")).isEqualTo(10);
+		assertThat((Boolean) JsonPath.read(tarefa, "$.sugestoes.baixaConfianca")).isTrue();
+		assertThat((Object) JsonPath.read(tarefa, "$.sugestoes.contextoSlmId")).isInstanceOf(Number.class);
+		// A tarefa guarda o pedido com o canal já resolvido (loja física: balcão), para a tela refazer o formulário
+		assertThat((String) JsonPath.read(tarefa, "$.pedidoSugestoes.canalAlvo")).isEqualTo("BALCAO");
 		assertThat(modelo.pedidos().get(0).mensagem()).contains("OBRIGATÓRIO").doesNotContain(
 				"\"id\":" + produtoSemSaldo + ",");
 	}
 
 	@Test
 	void regeneraEDescartaORascunho() throws Exception {
-		String resposta = pedirCampanha(admin, """
+		String resposta = campanhaGerada(admin, """
 				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED", "categoriaId": %d}
 				""".formatted(loja, folha))
 				.andReturn().getResponse().getContentAsString();
 		long campanha = id(resposta);
 		int envioAnterior = JsonPath.read(resposta, "$.envio.id");
 
-		mvc.perform(post(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
-				.contentType(MediaType.APPLICATION_JSON).content("{\"formato\": \"STORIES\"}"))
+		String tarefa = tarefaTerminada(admin, mvc.perform(post(URL + "/" + campanha + "/briefing")
+				.header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"formato\": \"STORIES\"}")));
+		assertThat((String) JsonPath.read(tarefa, "$.situacao")).isEqualTo("CONCLUIDA");
+		mvc.perform(get(URL + "/" + campanha).header("Authorization", bearer(admin)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.formato").value("STORIES"))
 				.andExpect(jsonPath("$.briefing.formato").value("STORIES"))
@@ -248,6 +252,8 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 				.contentType(MediaType.APPLICATION_JSON).content("{\"lojaId\": %d}".formatted(loja)))
 				.andExpect(status().isForbidden());
 		mvc.perform(get("/api/slm/situacao").header("Authorization", bearer(operador)))
+				.andExpect(status().isForbidden());
+		mvc.perform(get(URL + "/tarefas-ia").header("Authorization", bearer(operador)))
 				.andExpect(status().isForbidden());
 		assertThat(modelo.pedidos()).isEmpty();
 	}
@@ -286,6 +292,40 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 	private ResultActions pedirCampanha(String token, String json) throws Exception {
 		return mvc.perform(post(URL).header("Authorization", bearer(token))
 				.contentType(MediaType.APPLICATION_JSON).content(json));
+	}
+
+	/** Pede a campanha, espera a tarefa em segundo plano terminar com sucesso e devolve o detalhe da campanha. */
+	private ResultActions campanhaGerada(String token, String json) throws Exception {
+		String tarefa = tarefaTerminada(token, pedirCampanha(token, json));
+		assertThat((String) JsonPath.read(tarefa, "$.situacao")).as("tarefa: %s", tarefa).isEqualTo("CONCLUIDA");
+		return mvc.perform(get(URL + "/" + id(tarefa, "$.campanhaId")).header("Authorization", bearer(token)))
+				.andExpect(status().isOk());
+	}
+
+	/**
+	 * O pedido à IA responde na hora (202) com a tarefa; consulta a tarefa até ela sair da fila e terminar
+	 * (o modelo falso responde na hora, então leva milissegundos). Devolve o JSON da tarefa terminada.
+	 */
+	private String tarefaTerminada(String token, ResultActions pedido) throws Exception {
+		String criada = pedido.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.situacao").value("NA_FILA"))
+				.andReturn().getResponse().getContentAsString();
+		long tarefa = id(criada, "$.id");
+		for (int i = 0; i < 150; i++) {
+			String json = mvc.perform(get(URL + "/tarefas-ia/" + tarefa).header("Authorization", bearer(token)))
+					.andExpect(status().isOk())
+					.andReturn().getResponse().getContentAsString();
+			String situacao = JsonPath.read(json, "$.situacao");
+			if (!situacao.equals("NA_FILA") && !situacao.equals("EM_ANDAMENTO")) {
+				return json;
+			}
+			Thread.sleep(100);
+		}
+		throw new AssertionError("O pedido à IA não terminou a tempo: tarefa " + tarefa);
+	}
+
+	private static long id(String json, String caminho) {
+		return ((Number) JsonPath.read(json, caminho)).longValue();
 	}
 
 }

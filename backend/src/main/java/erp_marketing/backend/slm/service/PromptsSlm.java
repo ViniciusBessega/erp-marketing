@@ -17,49 +17,55 @@ public final class PromptsSlm {
 	/** Separa as instruções do JSON com os dados na mensagem do usuário. */
 	public static final String MARCADOR_DADOS = "DADOS (JSON):";
 
-	/** Mensagem de sistema, igual em todos os envios. */
+	/** Mensagem de sistema, igual em todos os envios (o Ollama reaproveita o trecho inicial igual). */
 	public static final String INSTRUCOES = """
 			Você é um especialista em marketing digital para pequenas e médias empresas brasileiras.
 			Você recebe dados AGREGADOS de vendas de uma empresa (nunca dados pessoais de clientes) e responde \
 			sempre em português do Brasil, somente com um JSON no formato pedido, sem nenhum texto fora do JSON.
 			Baseie cada afirmação nos dados recebidos e cite números deles. Quando os dados não forem suficientes, \
-			diga isso em vez de inventar números.""";
+			diga isso em vez de inventar números. Seja direto: textos curtos, sem repetir os dados.""";
 
 	private PromptsSlm() {
 	}
 
+	/**
+	 * A mensagem do usuário: primeiro os dados (JSON compacto, numa linha só) e depois a tarefa.
+	 * Os dados vêm antes porque são a parte que se repete entre pedidos da mesma loja: o Ollama guarda o
+	 * processamento do trecho inicial e, no pedido seguinte, só lê o que mudou (a tarefa e o fim dos dados).
+	 */
+	private static String mensagem(String dadosJson, String tarefa) {
+		return MARCADOR_DADOS + "\n" + dadosJson + "\n\n" + tarefa;
+	}
+
 	/** RF46: diagnóstico do negócio no primeiro contato com os dados. */
 	public static String cargaInicial(String dadosJson) {
-		return """
+		return mensagem(dadosJson, """
 				Tarefa: este é o seu primeiro contato com os dados desta empresa. Faça um diagnóstico do negócio:
-				- resumo: o que a empresa vende, para quem e como vão as vendas;
+				- resumo: o que a empresa vende, para quem e como vão as vendas (até 4 frases);
 				- pontosFortes: produtos, categorias, lojas e canais que mais vendem;
-				- sazonalidade: meses, dias da semana e horários fortes e fracos;
+				- sazonalidade: meses, dias da semana e horários fortes e fracos (até 3 frases);
 				- oportunidades: ideias de campanha que os dados sugerem;
 				- alertas: pontos de atenção (ex.: poucas vendas identificadas, lojas ou canais fracos, \
 				meses sem venda).
+				Em pontosFortes, oportunidades e alertas, no máximo 4 itens de uma frase cada.
 				Os percentuais em vendasIdentificadas dizem quanto do perfil de clientes é confiável: abaixo de \
-				30%, avise que o perfil de gênero e idade representa poucas vendas.
-
-				""" + MARCADOR_DADOS + "\n" + dadosJson;
+				30%, avise que o perfil de gênero e idade representa poucas vendas.""");
 	}
 
 	/** RF48: até 3 sugestões de campanha para a loja. */
 	public static String sugestoes(Confianca confianca, List<String> termosProibidos, String dadosJson) {
-		return """
+		return mensagem(dadosJson, """
 				Tarefa: sugira de 1 a 3 campanhas de marketing para a loja em "loja".
 				Regras:
 				1. produtoId: use somente ids da lista produtosCandidatos, sem repetir produto.
 				2. Priorize produtos parados (parado = true): eles têm saldo e não vendem há muito tempo.
-				3. publico e objetivo: baseados nos dados de vendas e de clientes.
-				4. justificativa: explique com números dos dados por que essa campanha.
+				3. publico e objetivo: uma frase cada, baseada nos dados de vendas e de clientes.
+				4. justificativa: até 2 frases, com números dos dados.
 				5. %s
 				6. %s
 				7. Os percentuais em vendasIdentificadas dizem quanto do perfil de clientes é confiável: abaixo \
-				de 30%%, dê menos peso a gênero e idade.
-
-				""".formatted(regraTermos(termosProibidos), regraConfiancaSugestoes(confianca))
-				+ MARCADOR_DADOS + "\n" + dadosJson;
+				de 30%%, dê menos peso a gênero e idade.""".formatted(regraTermos(termosProibidos),
+				regraConfiancaSugestoes(confianca)));
 	}
 
 	/** RF49: o briefing de uma campanha. */
@@ -73,7 +79,7 @@ public final class PromptsSlm {
 		String regraData = nomeData == null ? ""
 				: "\nA campanha é para a data comemorativa \"" + nomeData + "\": use dataComemorativa e as "
 						+ "categorias que mais venderam nela no ano anterior.";
-		return """
+		return mensagem(dadosJson, """
 				Tarefa: crie o briefing de UMA campanha para %s, formato %s (imagem %s), canal-alvo %s.%s
 				Regras:
 				1. %s
@@ -82,20 +88,19 @@ public final class PromptsSlm {
 				4. %s
 				5. Só fale de promoção, desconto ou preço promocional se o produto escolhido tiver \
 				precoPromocionalHoje. Se não tiver, não cite promoção nenhuma.
-				6. promptImagem: descreva, em português, a imagem que uma IA de imagens deve criar a partir da \
-				FOTO do produto, que será enviada junto: cenário, luz, composição e as cores da marca \
-				(empresa.coresDaMarca), na proporção %s. Não peça logo nem texto escrito na imagem: o logo é \
-				aplicado depois pelo sistema.
+				6. promptImagem: até 3 frases descrevendo, em português, a imagem que uma IA de imagens deve \
+				criar a partir da FOTO do produto, que será enviada junto: cenário, luz, composição e as cores da \
+				marca (empresa.coresDaMarca), na proporção %s. Não peça logo nem texto escrito na imagem: o logo \
+				é aplicado depois pelo sistema.
 				7. publico: baseado nos dados de clientes. Os percentuais em vendasIdentificadas dizem quanto do \
 				perfil é confiável: abaixo de 30%%, dê menos peso a gênero e idade e diga isso.
-				8. justificativa: explique com números dos dados por que esse produto, público e objetivo.
+				8. justificativa: até 2 frases, com números dos dados, explicando o produto, o público e o objetivo.
 				9. avisoDados: %s
 				10. redeSocial deve ser "%s" e formato deve ser "%s".
-
-				""".formatted(nomeRede(rede), formato.name().toLowerCase(), proporcao(formato), nomeCanal(canal),
-				regraData, regraProduto, regraCanal(canal), regraTermos(termosProibidos), proporcao(formato),
-				regraAviso(confianca, dataSemHistorico), rede.name(), formato.name())
-				+ MARCADOR_DADOS + "\n" + dadosJson;
+				11. publico, objetivo, tomVoz, mensagemPrincipal e chamadaParaAcao: uma frase curta cada.""".formatted(
+				nomeRede(rede), formato.name().toLowerCase(), proporcao(formato), nomeCanal(canal), regraData,
+				regraProduto, regraCanal(canal), regraTermos(termosProibidos), proporcao(formato),
+				regraAviso(confianca, dataSemHistorico), rede.name(), formato.name()));
 	}
 
 	/** Acrescentado na nova tentativa, para o modelo corrigir o que foi recusado. */

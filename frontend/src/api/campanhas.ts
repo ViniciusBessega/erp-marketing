@@ -7,16 +7,15 @@ import type {
   OrigemCampanha,
   RedeSocialCampanha,
   StatusCampanha,
-  Sugestoes,
+  TarefaIa,
 } from '../types/campanha'
 import type { Pagina } from '../types/pagina'
 import { api } from './cliente'
 
-/**
- * Chamadas que esperam a IA interna: ela pode levar até o tempo limite do back (60 s por padrão, mais a
- * nova tentativa). O Axios espera um pouco mais que isso antes de desistir.
+/*
+ * Os pedidos à IA interna (sugestões, briefing, novo briefing) rodam em segundo plano no servidor: a resposta
+ * vem na hora, com a tarefa, e a tela consulta a tarefa de tempos em tempos (listarTarefasIa / buscarTarefaIa).
  */
-export const TEMPO_LIMITE_IA_MS = 150_000
 
 export interface FiltroCampanhas {
   status?: StatusCampanha
@@ -36,32 +35,35 @@ export async function buscarCampanha(id: number) {
   return data
 }
 
-/** RF48: sugestões da IA interna para a loja (não grava campanha). */
+/** RF48: pede sugestões à IA interna para a loja (não grava campanha). */
 export async function pedirSugestoes(lojaId: number, canalAlvo?: CanalAlvo, categoriaId?: number) {
-  const { data } = await api.post<Sugestoes>(
-    '/campanhas/sugestoes',
-    { lojaId, canalAlvo, categoriaId },
-    { timeout: TEMPO_LIMITE_IA_MS },
-  )
+  const { data } = await api.post<TarefaIa>('/campanhas/sugestoes', { lojaId, canalAlvo, categoriaId })
   return data
 }
 
-/** RF49, RF50: gera o briefing e grava a campanha como rascunho. */
+/** RF49, RF50: pede o briefing; quando a tarefa termina, a campanha está gravada como rascunho. */
 export async function criarCampanha(entrada: CampanhaEntrada) {
-  const { data } = await api.post<CampanhaDetalhe>('/campanhas', entrada, { timeout: TEMPO_LIMITE_IA_MS })
+  const { data } = await api.post<TarefaIa>('/campanhas', entrada)
   return data
 }
 
 export async function regenerarBriefing(id: number, redeSocial?: RedeSocialCampanha, formato?: FormatoCampanha) {
-  const { data } = await api.post<CampanhaDetalhe>(
-    `/campanhas/${id}/briefing`,
-    { redeSocial, formato },
-    { timeout: TEMPO_LIMITE_IA_MS },
-  )
+  const { data } = await api.post<TarefaIa>(`/campanhas/${id}/briefing`, { redeSocial, formato })
   return data
 }
 
 export async function descartarCampanha(id: number) {
   const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/descartar`)
+  return data
+}
+
+/** Pedidos à IA feitos desde que o servidor ligou, do mais novo para o mais antigo. */
+export async function listarTarefasIa() {
+  const { data } = await api.get<TarefaIa[]>('/campanhas/tarefas-ia')
+  return data
+}
+
+export async function buscarTarefaIa(id: number) {
+  const { data } = await api.get<TarefaIa>(`/campanhas/tarefas-ia/${id}`)
   return data
 }

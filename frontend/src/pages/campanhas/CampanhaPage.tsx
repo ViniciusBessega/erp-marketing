@@ -24,9 +24,11 @@ import {
   ROTULO_FORMATO,
   ROTULO_ORIGEM,
   ROTULO_REDE,
+  tarefaAtiva,
   type FormatoCampanha,
   type RedeSocialCampanha,
 } from '../../types/campanha'
+import { useTarefasIa } from '../../hooks/useTarefasIa'
 import { formatarDataHora, formatarNumero } from '../../utils/formato'
 import { EnvioDialog } from '../ia/EnvioDialog'
 import { AguardandoIa } from './AguardandoIa'
@@ -53,14 +55,21 @@ export function CampanhaPage() {
     queryClient.invalidateQueries({ queryKey: ['campanhas'] })
   }
 
+  // O novo briefing roda em segundo plano: a tela acompanha pela lista de pedidos à IA (a mesma do ícone no
+  // topo). Quando ele termina, o ícone manda buscar a campanha de novo e o briefing novo aparece sozinho.
+  const { data: tarefas = [] } = useTarefasIa()
+  const ultimoPedido = tarefas.find((t) => t.tipo === 'NOVO_BRIEFING' && t.campanhaId === id)
+  const gerandoDeNovo = ultimoPedido !== undefined && tarefaAtiva(ultimoPedido)
+
   const regenerar = useMutation({
     mutationFn: () => regenerarBriefing(id, novaRede ?? undefined, novoFormato ?? undefined),
-    onSuccess: (nova) => {
-      atualizado(nova)
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tarefas-ia'] })
       setNovaRede(null)
       setNovoFormato(null)
     },
   })
+  const ocupado = regenerar.isPending || gerandoDeNovo
   const descartar = useMutation({
     mutationFn: () => descartarCampanha(id),
     onSuccess: (nova) => {
@@ -128,7 +137,7 @@ export function CampanhaPage() {
               sx={{ minWidth: 160 }}
               value={novaRede ?? campanha.redeSocial}
               onChange={(e) => setNovaRede(e.target.value as RedeSocialCampanha)}
-              disabled={regenerar.isPending}
+              disabled={ocupado}
             >
               {Object.entries(ROTULO_REDE).map(([valor, rotulo]) => (
                 <MenuItem key={valor} value={valor}>
@@ -143,7 +152,7 @@ export function CampanhaPage() {
               sx={{ minWidth: 200 }}
               value={novoFormato ?? campanha.formato}
               onChange={(e) => setNovoFormato(e.target.value as FormatoCampanha)}
-              disabled={regenerar.isPending}
+              disabled={ocupado}
             >
               {Object.entries(ROTULO_FORMATO).map(([valor, rotulo]) => (
                 <MenuItem key={valor} value={valor}>
@@ -151,15 +160,24 @@ export function CampanhaPage() {
                 </MenuItem>
               ))}
             </TextField>
-            <Button variant="outlined" startIcon={<AutorenewIcon />} onClick={() => regenerar.mutate()} disabled={regenerar.isPending}>
+            <Button variant="outlined" startIcon={<AutorenewIcon />} onClick={() => regenerar.mutate()} disabled={ocupado}>
               Gerar o briefing de novo
             </Button>
-            <Button color="error" startIcon={<DeleteIcon />} onClick={() => setConfirmandoDescarte(true)} disabled={regenerar.isPending}>
+            <Button color="error" startIcon={<DeleteIcon />} onClick={() => setConfirmandoDescarte(true)} disabled={ocupado}>
               Descartar
             </Button>
           </Stack>
           <Stack spacing={2} sx={{ mt: 2 }}>
-            <AguardandoIa ativo={regenerar.isPending} texto="A IA está escrevendo um novo briefing" />
+            {ultimoPedido && (
+              <AguardandoIa
+                ativo={gerandoDeNovo}
+                texto={ultimoPedido.situacao === 'NA_FILA' ? 'Novo briefing na fila, esperando a vez' : 'A IA está escrevendo um novo briefing'}
+                desde={ultimoPedido.criadaEm}
+              />
+            )}
+            {ultimoPedido?.situacao === 'ERRO' && (
+              <Alert severity="error">O último pedido de novo briefing não deu certo: {ultimoPedido.erro}</Alert>
+            )}
             {regenerar.error && <Alert severity="error">{mensagemDeErro(regenerar.error)}</Alert>}
           </Stack>
           <Alert severity="info" sx={{ mt: 2 }}>

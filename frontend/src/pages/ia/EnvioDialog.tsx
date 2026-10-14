@@ -14,6 +14,7 @@ import {
   Typography,
 } from '@mui/material'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import PrintIcon from '@mui/icons-material/Print'
 import { mensagemDeErro } from '../../api/erros'
 import { buscarContexto } from '../../api/slm'
 import { ROTULO_FINALIDADE } from '../../types/slm'
@@ -106,6 +107,10 @@ export function EnvioDialog({ envioId, aoFechar }: Props) {
         )}
       </DialogContent>
       <DialogActions>
+        {/* Abre a página de impressão numa aba nova; lá o navegador imprime ou salva em PDF */}
+        <Button startIcon={<PrintIcon />} disabled={!data} onClick={() => window.open(`/ia/envios/imprimir?ids=${envioId}`, '_blank')}>
+          Imprimir / PDF
+        </Button>
         <Button onClick={aoFechar}>Fechar</Button>
       </DialogActions>
     </Dialog>

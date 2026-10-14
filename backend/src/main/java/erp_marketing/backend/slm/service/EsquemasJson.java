@@ -8,8 +8,19 @@ import java.util.Map;
  * JSON Schema de cada resposta da SLM. Vai no campo "format" do Ollama (saída estruturada): o modelo só consegue
  * gerar texto que siga o esquema. Mesmo assim a resposta é validada, porque o esquema não garante o conteúdo
  * (ex.: o produto escolhido estar entre os candidatos).
+ * <p>
+ * Os limites de tamanho (maxLength, maxItems) também são respeitados pelo Ollama durante a geração. Em CPU o
+ * modelo gera ~5 tokens por segundo, então eles impedem uma resposta comprida demais de estourar o tempo. Os
+ * limites têm folga em relação ao que o prompt pede ("uma frase curta"), porque o Ollama corta o texto no meio
+ * da frase ao chegar neles: servem de trava de segurança, não de régua.
  */
 public final class EsquemasJson {
+
+	/** Campo de uma frase (público, objetivo, chamada para ação...). */
+	private static final int FRASE = 250;
+	/** Campo de 2 ou 3 frases (justificativa, prompt da imagem). */
+	private static final int PARAGRAFO = 500;
+	private static final int ITENS_LISTA = 5;
 
 	private EsquemasJson() {
 	}
@@ -18,16 +29,16 @@ public final class EsquemasJson {
 	public static Map<String, Object> briefing() {
 		Map<String, Object> campos = new LinkedHashMap<>();
 		campos.put("produtoId", inteiro());
-		campos.put("publico", texto());
-		campos.put("objetivo", texto());
-		campos.put("tomVoz", texto());
-		campos.put("mensagemPrincipal", texto());
-		campos.put("chamadaParaAcao", texto());
+		campos.put("publico", texto(FRASE));
+		campos.put("objetivo", texto(FRASE));
+		campos.put("tomVoz", texto(FRASE));
+		campos.put("mensagemPrincipal", texto(FRASE));
+		campos.put("chamadaParaAcao", texto(FRASE));
 		campos.put("redeSocial", Map.of("type", "string", "enum", List.of("INSTAGRAM", "FACEBOOK")));
 		campos.put("formato", Map.of("type", "string", "enum", List.of("FEED", "STORIES")));
-		campos.put("promptImagem", texto());
-		campos.put("justificativa", texto());
-		campos.put("avisoDados", texto());
+		campos.put("promptImagem", texto(PARAGRAFO));
+		campos.put("justificativa", texto(PARAGRAFO));
+		campos.put("avisoDados", texto(FRASE));
 		return objeto(campos);
 	}
 
@@ -35,9 +46,9 @@ public final class EsquemasJson {
 	public static Map<String, Object> sugestoes() {
 		Map<String, Object> sugestao = new LinkedHashMap<>();
 		sugestao.put("produtoId", inteiro());
-		sugestao.put("publico", texto());
-		sugestao.put("objetivo", texto());
-		sugestao.put("justificativa", texto());
+		sugestao.put("publico", texto(FRASE));
+		sugestao.put("objetivo", texto(FRASE));
+		sugestao.put("justificativa", texto(PARAGRAFO));
 		Map<String, Object> lista = Map.of("type", "array", "minItems", 1, "maxItems", 3, "items", objeto(sugestao));
 		return objeto(Map.of("sugestoes", lista));
 	}
@@ -45,9 +56,9 @@ public final class EsquemasJson {
 	/** RF46 — formato do record DiagnosticoInicial. */
 	public static Map<String, Object> diagnostico() {
 		Map<String, Object> campos = new LinkedHashMap<>();
-		campos.put("resumo", texto());
+		campos.put("resumo", texto(PARAGRAFO));
 		campos.put("pontosFortes", listaDeTextos());
-		campos.put("sazonalidade", texto());
+		campos.put("sazonalidade", texto(PARAGRAFO));
 		campos.put("oportunidades", listaDeTextos());
 		campos.put("alertas", listaDeTextos());
 		return objeto(campos);
@@ -62,8 +73,8 @@ public final class EsquemasJson {
 		return esquema;
 	}
 
-	private static Map<String, Object> texto() {
-		return Map.of("type", "string");
+	private static Map<String, Object> texto(int tamanhoMaximo) {
+		return Map.of("type", "string", "maxLength", tamanhoMaximo);
 	}
 
 	private static Map<String, Object> inteiro() {
@@ -71,7 +82,7 @@ public final class EsquemasJson {
 	}
 
 	private static Map<String, Object> listaDeTextos() {
-		return Map.of("type", "array", "items", texto());
+		return Map.of("type", "array", "maxItems", ITENS_LISTA, "items", texto(FRASE));
 	}
 
 }

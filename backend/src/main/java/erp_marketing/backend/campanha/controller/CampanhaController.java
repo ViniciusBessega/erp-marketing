@@ -25,16 +25,18 @@ import erp_marketing.backend.campanha.dto.CampanhaResumo;
 import erp_marketing.backend.campanha.dto.RegenerarBriefingRequest;
 import erp_marketing.backend.campanha.dto.ResultadoRotina;
 import erp_marketing.backend.campanha.dto.SugestoesRequest;
-import erp_marketing.backend.campanha.dto.SugestoesResponse;
+import erp_marketing.backend.campanha.dto.TarefaIa;
 import erp_marketing.backend.campanha.entity.OrigemCampanha;
 import erp_marketing.backend.campanha.entity.StatusCampanha;
 import erp_marketing.backend.campanha.service.CampanhaService;
+import erp_marketing.backend.campanha.service.TarefasIaService;
 import erp_marketing.backend.comum.seguranca.UsuarioLogado;
 import jakarta.validation.Valid;
 
 /**
  * Campanhas (RF48–RF50, RF57). Só o Administrador gera campanhas (RN14); o Operador recebe 403.
- * As chamadas que usam a SLM podem levar até o tempo limite configurado (app.slm.timeout-segundos).
+ * As chamadas que usam a SLM rodam em segundo plano (TarefasIaService): respondem na hora com a tarefa e a
+ * tela acompanha a situação dela.
  */
 @RestController
 @RequestMapping("/api/campanhas")
@@ -42,9 +44,11 @@ import jakarta.validation.Valid;
 public class CampanhaController {
 
 	private final CampanhaService campanhaService;
+	private final TarefasIaService tarefasIa;
 
-	public CampanhaController(CampanhaService campanhaService) {
+	public CampanhaController(CampanhaService campanhaService, TarefasIaService tarefasIa) {
 		this.campanhaService = campanhaService;
+		this.tarefasIa = tarefasIa;
 	}
 
 	@GetMapping
@@ -61,24 +65,43 @@ public class CampanhaController {
 		return campanhaService.detalhar(id);
 	}
 
-	/** RF48: até 3 sugestões da SLM para a loja. Não grava campanha. */
+	/**
+	 * RF48: até 3 sugestões da SLM para a loja, em segundo plano. Responde na hora (202) com a tarefa; o resultado
+	 * sai em GET /api/campanhas/tarefas-ia/{id}. Não grava campanha.
+	 */
 	@PostMapping("/sugestoes")
-	public SugestoesResponse sugerir(@Valid @RequestBody SugestoesRequest request) {
-		return campanhaService.sugerir(request, UsuarioLogado.id());
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public TarefaIa sugerir(@Valid @RequestBody SugestoesRequest request) {
+		return tarefasIa.pedirSugestoes(request, UsuarioLogado.id());
 	}
 
-	/** RF49, RF50: gera o briefing na SLM e grava a campanha como rascunho. */
+	/**
+	 * RF49, RF50: gera o briefing na SLM, em segundo plano, e grava a campanha como rascunho. Responde na hora
+	 * (202) com a tarefa; quando ela termina, traz o id da campanha criada.
+	 */
 	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
-	public CampanhaDetalhe criar(@Valid @RequestBody CampanhaRequest request) {
-		return campanhaService.criar(request, UsuarioLogado.id());
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public TarefaIa criar(@Valid @RequestBody CampanhaRequest request) {
+		return tarefasIa.criarCampanha(request, UsuarioLogado.id());
 	}
 
-	/** Gera de novo o briefing de um rascunho (mesmo produto; rede e formato podem mudar). */
+	/** Gera de novo o briefing de um rascunho (mesmo produto; rede e formato podem mudar), em segundo plano. */
 	@PostMapping("/{id}/briefing")
-	public CampanhaDetalhe regenerarBriefing(@PathVariable Long id,
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public TarefaIa regenerarBriefing(@PathVariable Long id,
 			@RequestBody(required = false) RegenerarBriefingRequest request) {
-		return campanhaService.regenerarBriefing(id, request, UsuarioLogado.id());
+		return tarefasIa.regenerarBriefing(id, request, UsuarioLogado.id());
+	}
+
+	/** Pedidos à IA feitos desde que o sistema ligou (os últimos 50), do mais novo para o mais antigo. */
+	@GetMapping("/tarefas-ia")
+	public List<TarefaIa> listarTarefasIa() {
+		return tarefasIa.listar();
+	}
+
+	@GetMapping("/tarefas-ia/{id}")
+	public TarefaIa obterTarefaIa(@PathVariable Long id) {
+		return tarefasIa.obter(id);
 	}
 
 	@PatchMapping("/{id}/descartar")

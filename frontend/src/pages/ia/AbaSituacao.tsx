@@ -79,9 +79,16 @@ export function AbaSituacao() {
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Na primeira vez, a IA recebe o histórico de vendas de todas as lojas (até 24 meses) e devolve um diagnóstico
-          do negócio. Roda sozinha quando o sistema é ligado pela primeira vez com vendas cadastradas, e pode ser
-          repetida aqui. Pode demorar alguns minutos.
+          do negócio. Roda sozinha só quando o sistema é ligado pela primeira vez com vendas cadastradas; depois, fica
+          guardada e você repete aqui quando quiser. Sugestões e briefings já usam os dados do dia: refazer a carga só
+          atualiza o diagnóstico abaixo. Pode demorar alguns minutos.
         </Typography>
+        {carga.data?.atualizacaoRecomendada && !rodando && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            A última carga tem mais de {carga.data.diasParaAtualizar} dias. Quando o computador estiver livre, faça a
+            carga de novo para atualizar o diagnóstico.
+          </Alert>
+        )}
         {rodando && progresso && (
           <Box sx={{ mb: 2 }}>
             <Typography variant="body2">

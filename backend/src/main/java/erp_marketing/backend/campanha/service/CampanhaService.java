@@ -115,8 +115,21 @@ public class CampanhaService {
 
 	// ------------------------------------------------------------------ RF48: sugestões
 
+	/**
+	 * Pedido de sugestões já validado e com a mensagem montada, pronto para ir à SLM. O pedido guarda o canal já
+	 * resolvido (o padrão da loja, se não veio), para a tela poder preencher o formulário com ele depois.
+	 */
+	public record PreparoSugestoes(SugestoesRequest pedido, String lojaNome, Confianca confianca,
+			List<Candidato> candidatos, List<String> termos, SlmService.Envio envio) {
+	}
+
 	/** Até 3 sugestões de campanha para a loja, priorizando produtos parados. Não grava campanha. */
 	public SugestoesResponse sugerir(SugestoesRequest pedido, Long usuarioId) {
+		return sugerir(prepararSugestoes(pedido, usuarioId));
+	}
+
+	/** Parte rápida: valida o pedido e monta os dados. Os erros (loja inativa, sem produto) aparecem na hora. */
+	public PreparoSugestoes prepararSugestoes(SugestoesRequest pedido, Long usuarioId) {
 		Loja loja = preparador.lojaAtiva(pedido.lojaId());
 		CanalAlvo canal = pedido.canalAlvo() != null ? pedido.canalAlvo() : CanalAlvo.padraoPara(loja.getTipo());
 		PreparadorBriefing.verificarCanal(canal, loja);
@@ -139,8 +152,16 @@ public class CampanhaService {
 		SlmService.Envio envio = new SlmService.Envio(FinalidadeContexto.SUGESTOES,
 				PromptsSlm.sugestoes(confianca, termos, slmService.json(dados)), EsquemasJson.sugestoes(),
 				dados.vendas().periodoInicio(), dados.vendas().periodoFim(), usuarioId, false);
-		SlmService.Resultado<SugestoesSlm> resultado = slmService.enviar(envio, SugestoesSlm.class,
-				s -> ValidadorRespostaSlm.validar(s, PreparadorBriefing.ids(candidatos), termos));
+		return new PreparoSugestoes(new SugestoesRequest(loja.getId(), canal, pedido.categoriaId()), loja.getNome(),
+				confianca, candidatos, termos, envio);
+	}
+
+	/** Parte demorada: envia à SLM e monta a resposta. */
+	public SugestoesResponse sugerir(PreparoSugestoes preparo) {
+		List<Candidato> candidatos = preparo.candidatos();
+		Confianca confianca = preparo.confianca();
+		SlmService.Resultado<SugestoesSlm> resultado = slmService.enviar(preparo.envio(), SugestoesSlm.class,
+				s -> ValidadorRespostaSlm.validar(s, PreparadorBriefing.ids(candidatos), preparo.termos()));
 
 		Map<Long, Candidato> porId = candidatos.stream().collect(Collectors.toMap(Candidato::id, Function.identity()));
 		List<SugestoesResponse.Sugestao> sugestoes = resultado.resposta().sugestoes().stream()
@@ -158,20 +179,34 @@ public class CampanhaService {
 
 	// ------------------------------------------------------------------ RF49, RF50: criar com briefing
 
+	/** Criação de campanha já validada e com a mensagem montada, pronta para ir à SLM. */
+	public record PreparoCriacao(CampanhaRequest pedido, OrigemCampanha origem, PreparadorBriefing.Preparo preparo,
+			Long usuarioId) {
+	}
+
 	/** Gera o briefing na SLM e grava a campanha como RASCUNHO. */
 	public CampanhaDetalhe criar(CampanhaRequest pedido, Long usuarioId) {
-		Long id = criar(pedido, usuarioId, null);
+		Long id = concluirCriacao(prepararCriacao(pedido, usuarioId, null));
 		// detalhar é chamado de dentro da classe: o @Transactional dele não vale aqui, então a transação é aberta à mão
 		return transacao.execute(status -> detalhar(id));
 	}
 
-	private Long criar(CampanhaRequest pedido, Long usuarioId, OportunidadeResponse oportunidade) {
+	/** Parte rápida: valida o pedido (loja, canal, produto com saldo...) e monta os dados para a SLM. */
+	public PreparoCriacao prepararCriacao(CampanhaRequest pedido, Long usuarioId, OportunidadeResponse oportunidade) {
 		OrigemCampanha origem = pedido.origem() != null ? pedido.origem()
 				: pedido.dataComemorativaId() != null ? OrigemCampanha.DATA_COMEMORATIVA : OrigemCampanha.MANUAL;
 		if (origem == OrigemCampanha.DATA_COMEMORATIVA && pedido.dataComemorativaId() == null) {
 			throw new NegocioException("Campanha de data comemorativa precisa da data comemorativa.");
 		}
-		PreparadorBriefing.Preparo preparo = preparador.preparar(pedido, oportunidade);
+		return new PreparoCriacao(pedido, origem, preparador.preparar(pedido, oportunidade), usuarioId);
+	}
+
+	/** Parte demorada: envia à SLM e, com o briefing aceito, grava a campanha. Devolve o id dela. */
+	public Long concluirCriacao(PreparoCriacao criacao) {
+		CampanhaRequest pedido = criacao.pedido();
+		OrigemCampanha origem = criacao.origem();
+		Long usuarioId = criacao.usuarioId();
+		PreparadorBriefing.Preparo preparo = criacao.preparo();
 		SlmService.Resultado<BriefingSlm> resultado = slmService.enviar(preparo.envio(usuarioId), BriefingSlm.class,
 				preparo::validar);
 		BriefingSlm briefing = completarAviso(resultado.resposta(), preparo);
@@ -194,13 +229,22 @@ public class CampanhaService {
 		});
 	}
 
+	/** Nova geração do briefing já validada, pronta para ir à SLM. */
+	public record PreparoNovoBriefing(Long campanhaId, CampanhaRequest original, PreparadorBriefing.Preparo preparo,
+			Long usuarioId) {
+	}
+
 	/** Nova geração do briefing de um rascunho, com o mesmo produto principal (RN24) e dados atualizados. */
 	public CampanhaDetalhe regenerarBriefing(Long id, RegenerarBriefingRequest pedido, Long usuarioId) {
+		concluirNovoBriefing(prepararNovoBriefing(id, pedido, usuarioId));
+		return transacao.execute(status -> detalhar(id));
+	}
+
+	/** Parte rápida: confere que a campanha é rascunho e monta os dados atualizados para a SLM. */
+	public PreparoNovoBriefing prepararNovoBriefing(Long id, RegenerarBriefingRequest pedido, Long usuarioId) {
 		CampanhaRequest original = transacao.execute(status -> {
 			Campanha c = obter(id);
-			if (c.getStatus() != StatusCampanha.RASCUNHO) {
-				throw new NegocioException("Só é possível gerar de novo o briefing de uma campanha em rascunho.");
-			}
+			verificarRascunho(c);
 			RedeSocialCampanha rede = pedido != null && pedido.redeSocial() != null ? pedido.redeSocial()
 					: c.getRedeSocial();
 			FormatoCampanha formato = pedido != null && pedido.formato() != null ? pedido.formato() : c.getFormato();
@@ -208,16 +252,29 @@ public class CampanhaService {
 					c.getCategoria() == null ? null : c.getCategoria().getId(),
 					c.getDataComemorativa() == null ? null : c.getDataComemorativa().getId(), c.getOrigem());
 		});
-		PreparadorBriefing.Preparo preparo = preparador.preparar(original);
-		SlmService.Resultado<BriefingSlm> resultado = slmService.enviar(preparo.envio(usuarioId), BriefingSlm.class,
-				preparo::validar);
+		return new PreparoNovoBriefing(id, original, preparador.preparar(original), usuarioId);
+	}
+
+	/** Parte demorada: envia à SLM e grava o novo briefing na campanha. */
+	public void concluirNovoBriefing(PreparoNovoBriefing novo) {
+		PreparadorBriefing.Preparo preparo = novo.preparo();
+		CampanhaRequest original = novo.original();
+		SlmService.Resultado<BriefingSlm> resultado = slmService.enviar(preparo.envio(novo.usuarioId()),
+				BriefingSlm.class, preparo::validar);
 		BriefingSlm briefing = completarAviso(resultado.resposta(), preparo);
 
 		transacao.executeWithoutResult(status -> {
-			Campanha c = obter(id);
+			Campanha c = obter(novo.campanhaId());
+			// Na fila, o pedido pode ter esperado: a campanha pode ter sido descartada nesse meio-tempo
+			verificarRascunho(c);
 			aplicarBriefing(c, original.redeSocial(), original.formato(), briefing, resultado, preparo);
 		});
-		return transacao.execute(status -> detalhar(id));
+	}
+
+	private static void verificarRascunho(Campanha c) {
+		if (c.getStatus() != StatusCampanha.RASCUNHO) {
+			throw new NegocioException("Só é possível gerar de novo o briefing de uma campanha em rascunho.");
+		}
 	}
 
 	/** Descarta um rascunho (ou uma campanha gerada, na etapa 8). Aprovadas e publicadas ficam no histórico. */
@@ -310,7 +367,7 @@ public class CampanhaService {
 				RedeSocialCampanha.INSTAGRAM, FormatoCampanha.FEED, null, null, dataId,
 				OrigemCampanha.DATA_COMEMORATIVA);
 		try {
-			Long campanhaId = criar(pedido, adminId, o);
+			Long campanhaId = concluirCriacao(prepararCriacao(pedido, adminId, o));
 			log.info("Rotina das datas comemorativas: campanha {} criada para {} na loja {}.", campanhaId, nome,
 					loja.getNome());
 			return new ResultadoRotina(nome, data, loja.getId(), loja.getNome(), "CRIADA", campanhaId, null);

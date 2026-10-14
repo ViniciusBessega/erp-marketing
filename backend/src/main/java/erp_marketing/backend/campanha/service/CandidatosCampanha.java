@@ -28,8 +28,8 @@ import erp_marketing.backend.slm.service.DadosSlm.Candidato;
 public class CandidatosCampanha {
 
 	/** Quantos produtos vão para a SLM: mais que isso gasta a janela de contexto do modelo. */
-	public static final int LIMITE = 15;
-	private static final int TAMANHO_DESCRICAO = 200;
+	public static final int LIMITE = 10;
+	private static final int TAMANHO_DESCRICAO = 120;
 
 	private static final String SQL = """
 			with vendas_loja as (

@@ -101,15 +101,16 @@ public class ConsultaSlmService {
 		JsonNode dados = null;
 		int marcador = mensagem.indexOf(PromptsSlm.MARCADOR_DADOS);
 		if (marcador >= 0) {
-			pedido = mensagem.substring(0, marcador).strip();
-			String json = mensagem.substring(marcador + PromptsSlm.MARCADOR_DADOS.length());
-			// Na nova tentativa, a correção vem depois do JSON: lê só até o fim do objeto
-			int fim = json.lastIndexOf('}');
+			// O JSON compacto ocupa uma linha só, logo depois do marcador. O texto da tarefa pode vir depois dele
+			// (formato atual) ou antes (envios antigos); a correção da nova tentativa vem sempre no fim.
+			String antes = mensagem.substring(0, marcador).strip();
+			String resto = mensagem.substring(marcador + PromptsSlm.MARCADOR_DADOS.length()).stripLeading();
+			int fimLinha = resto.indexOf('\n');
+			String json = fimLinha >= 0 ? resto.substring(0, fimLinha) : resto;
+			String depois = fimLinha >= 0 ? resto.substring(fimLinha).strip() : "";
 			try {
-				dados = jsonMapper.readTree(fim >= 0 ? json.substring(0, fim + 1) : json);
-				if (fim >= 0 && fim + 1 < json.length() && !json.substring(fim + 1).isBlank()) {
-					pedido = pedido + "\n\n" + json.substring(fim + 1).strip();
-				}
+				dados = jsonMapper.readTree(json);
+				pedido = (antes + "\n\n" + depois).strip();
 			} catch (JacksonException e) {
 				dados = null;
 			}

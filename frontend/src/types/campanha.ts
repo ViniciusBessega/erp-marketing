@@ -117,3 +117,38 @@ export interface Sugestoes {
   alertaContexto: boolean
   sugestoes: Sugestao[]
 }
+
+// ---------------------------------------------------------------- pedidos à IA em segundo plano
+
+export type TipoTarefaIa = 'SUGESTOES' | 'BRIEFING' | 'NOVO_BRIEFING'
+export type SituacaoTarefaIa = 'NA_FILA' | 'EM_ANDAMENTO' | 'CONCLUIDA' | 'ERRO'
+
+export const ROTULO_SITUACAO_TAREFA: Record<SituacaoTarefaIa, string> = {
+  NA_FILA: 'Na fila',
+  EM_ANDAMENTO: 'A IA está trabalhando',
+  CONCLUIDA: 'Pronto',
+  ERRO: 'Não deu certo',
+}
+
+/** Um pedido à IA interna que roda no servidor enquanto o usuário faz outra coisa. */
+export interface TarefaIa {
+  id: number
+  tipo: TipoTarefaIa
+  descricao: string
+  situacao: SituacaoTarefaIa
+  usuarioId: number
+  criadaEm: string
+  iniciadaEm: string | null
+  concluidaEm: string | null
+  erro: string | null
+  /** BRIEFING: a campanha criada (quando termina). NOVO_BRIEFING: a campanha que recebe o briefing. */
+  campanhaId: number | null
+  /** SUGESTOES: o pedido, com o canal já resolvido. */
+  pedidoSugestoes: { lojaId: number; canalAlvo: CanalAlvo; categoriaId: number | null } | null
+  /** SUGESTOES: o resultado, quando termina. */
+  sugestoes: Sugestoes | null
+}
+
+export function tarefaAtiva(t: TarefaIa) {
+  return t.situacao === 'NA_FILA' || t.situacao === 'EM_ANDAMENTO'
+}

@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 
 import com.jayway.jsonpath.JsonPath;
 
+import erp_marketing.backend.slm.config.PropriedadesSlm;
 import erp_marketing.backend.TesteIntegracaoBase;
 
 /** Situação da SLM, carga inicial (RF46) e comparação de modelos, com o modelo falso no lugar do Ollama. */
@@ -25,6 +26,9 @@ class SlmIntegrationTest extends TesteIntegracaoBase {
 
 	@Autowired
 	ModeloLinguagemFalso modelo;
+
+	@Autowired
+	PropriedadesSlm propriedades;
 
 	String admin;
 	long loja;
@@ -62,9 +66,12 @@ class SlmIntegrationTest extends TesteIntegracaoBase {
 				.andExpect(jsonPath("$.progresso.percentual").value(100))
 				.andExpect(jsonPath("$.ultimaCarga.tipo").value("CARGA_INICIAL"))
 				.andExpect(jsonPath("$.ultimaCarga.finalidade").value("CARGA_INICIAL"))
-				.andExpect(jsonPath("$.diagnostico.resumo").value("Empresa de teste."));
+				.andExpect(jsonPath("$.diagnostico.resumo").value("Empresa de teste."))
+				// Carga feita agora: ainda não precisa refazer
+				.andExpect(jsonPath("$.diasParaAtualizar").value(propriedades.diasAtualizarCarga()))
+				.andExpect(jsonPath("$.atualizacaoRecomendada").value(false));
 		// A carga inicial usa o tempo limite longo (inclui carregar o modelo)
-		assertThat(modelo.pedidos()).last().satisfies(p -> assertThat(p.timeout().toSeconds()).isEqualTo(300));
+		assertThat(modelo.pedidos()).last().satisfies(p -> assertThat(p.timeout()).isEqualTo(propriedades.timeoutLongo()));
 	}
 
 	@Test

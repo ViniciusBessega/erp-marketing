@@ -14,6 +14,7 @@ import { EmpresaPage } from './pages/EmpresaPage'
 import { EstoquePage } from './pages/estoque/EstoquePage'
 import { ProdutosParadosPage } from './pages/estoque/ProdutosParadosPage'
 import { ComparacaoPage } from './pages/ia/ComparacaoPage'
+import { ImpressaoEnviosPage } from './pages/ia/ImpressaoEnviosPage'
 import { InteligenciaArtificialPage } from './pages/ia/InteligenciaArtificialPage'
 import { IdentidadeVisualPage } from './pages/IdentidadeVisualPage'
 import { ImportacaoPage } from './pages/importacao/ImportacaoPage'
@@ -41,6 +42,10 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
 
       <Route element={<RotaProtegida />}>
+        {/* Página de impressão: fica fora do Layout para o menu e a barra de cima não saírem no papel */}
+        <Route element={<RotaProtegida perfil="ADMINISTRADOR" />}>
+          <Route path="/ia/envios/imprimir" element={<ImpressaoEnviosPage />} />
+        </Route>
         <Route element={<Layout />}>
           <Route path="/" element={<InicioPage />} />
           <Route path="/minha-senha" element={<MinhaSenhaPage />} />

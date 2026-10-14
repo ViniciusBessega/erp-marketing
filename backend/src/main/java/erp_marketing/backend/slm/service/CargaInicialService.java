@@ -33,6 +33,9 @@ import erp_marketing.backend.slm.service.DadosSlm.ParaCargaInicial;
  * O modelo base não "guarda" nada entre chamadas: o que faz a SLM conhecer a empresa é receber os dados
  * agregados atualizados em cada envio (RF47). A carga inicial registra o primeiro retrato completo
  * (contexto_slm do tipo CARGA_INICIAL) e devolve ao Administrador o que a SLM entendeu do negócio.
+ * <p>
+ * Depois que uma carga dá certo, ela não roda mais sozinha. Como sugestões e briefings já levam os dados do dia,
+ * refazer a carga só atualiza o diagnóstico; a tela avisa quando ele passa de app.slm.dias-atualizar-carga dias.
  */
 @Service
 public class CargaInicialService {
@@ -64,10 +67,15 @@ public class CargaInicialService {
 		this.jdbc = jdbc;
 	}
 
-	/** Ao ligar o sistema: se ainda não houve carga inicial e já existem vendas, ela começa sozinha. */
+	/**
+	 * Ao ligar o sistema: se a carga inicial nunca foi tentada e já existem vendas, ela começa sozinha.
+	 * Se já foi tentada e falhou, NÃO tenta de novo a cada reinício (ocuparia o processador por minutos a cada
+	 * vez): o Administrador repete pela tela (Inteligência artificial → Situação e carga inicial).
+	 */
 	@EventListener(ApplicationReadyEvent.class)
 	public void aoLigar() {
-		if (!propriedades.cargaInicialAutomatica() || cargaFeita()) {
+		if (!propriedades.cargaInicialAutomatica()
+				|| contextoRepository.existsByFinalidade(FinalidadeContexto.CARGA_INICIAL)) {
 			return;
 		}
 		Boolean temVendas = jdbc.queryForObject(
@@ -94,14 +102,11 @@ public class CargaInicialService {
 		ContextoSlm ultima = contextoRepository
 				.findFirstByFinalidadeAndRespostaIsNotNullAndErroIsNullOrderByIdDesc(FinalidadeContexto.CARGA_INICIAL)
 				.orElse(null);
+		int dias = propriedades.diasAtualizarCarga();
+		boolean atualizar = ultima != null && ultima.getGeradoEm().isBefore(LocalDateTime.now().minusDays(dias));
 		return new CargaInicialResponse(progresso, ultima == null ? null : ContextoSlmResumo.de(ultima),
-				ultima == null ? null : slmService.ler(ultima.getResposta(), DiagnosticoInicial.class));
-	}
-
-	private boolean cargaFeita() {
-		return contextoRepository
-				.findFirstByFinalidadeAndRespostaIsNotNullAndErroIsNullOrderByIdDesc(FinalidadeContexto.CARGA_INICIAL)
-				.isPresent();
+				ultima == null ? null : slmService.ler(ultima.getResposta(), DiagnosticoInicial.class), dias,
+				atualizar);
 	}
 
 	/** Roda na thread da fila. Cada passo atualiza o progresso que a tela consulta. */

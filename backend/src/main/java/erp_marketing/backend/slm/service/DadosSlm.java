@@ -10,24 +10,34 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * Tudo o que vai para a SLM, como records. Viram o JSON da mensagem enviada ao modelo.
  * <p>
  * Só há dados agregados, da empresa, da loja e dos produtos (RN13): nenhum record aqui tem nome, CPF, e-mail,
- * telefone ou id de cliente. Campos nulos não vão no JSON (economiza tokens).
+ * telefone ou id de cliente. Campos nulos não vão no JSON.
+ * <p>
+ * Economia de tokens: em CPU o modelo lê ~20 tokens por segundo, então cada token enviado custa tempo. Por isso
+ * as tabelas de agregados vão como textos curtos ("Pix: 17 vendas, R$ 43090"), e não como objetos JSON que
+ * repetem as mesmas chaves em toda linha.
  */
 public final class DadosSlm {
 
 	private DadosSlm() {
 	}
 
-	/** Pedido de sugestões (RF48) ou de briefing (RF49). */
+	/**
+	 * Pedido de sugestões (RF48) ou de briefing (RF49).
+	 * <p>
+	 * A ORDEM dos campos importa: primeiro o que é igual em todos os pedidos da mesma loja (empresa, loja,
+	 * vendas, clientes) e por último o que muda a cada pedido (candidatos e o pedido em si). O Ollama reaproveita
+	 * o trecho inicial que for igual ao do envio anterior e só precisa ler a parte nova.
+	 */
 	@JsonInclude(JsonInclude.Include.NON_EMPTY)
-	public record ParaCampanha(LocalDate dataDeHoje, Empresa empresa, Loja loja, Pedido pedido, Confianca confianca,
-			Vendas vendas, Clientes clientes, List<Identificacao> vendasIdentificadas,
-			List<Candidato> produtosCandidatos, DataComemorativa dataComemorativa, List<Exemplo> exemplosAnteriores) {
+	public record ParaCampanha(LocalDate dataDeHoje, Empresa empresa, Loja loja, Confianca confianca,
+			Vendas vendas, Clientes clientes, List<String> vendasIdentificadas, List<Exemplo> exemplosAnteriores,
+			DataComemorativa dataComemorativa, List<Candidato> produtosCandidatos, Pedido pedido) {
 	}
 
 	/** Carga inicial (RF46): o histórico de todas as lojas. */
 	@JsonInclude(JsonInclude.Include.NON_EMPTY)
 	public record ParaCargaInicial(LocalDate dataDeHoje, Empresa empresa, List<LojaHistorico> lojas,
-			Clientes clientes, List<Identificacao> vendasIdentificadas) {
+			Clientes clientes, List<String> vendasIdentificadas) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -56,40 +66,33 @@ public final class DadosSlm {
 	public record Confianca(long vendasNoPeriodo, int minimoParaAnaliseConfiavel, boolean baixaConfianca) {
 	}
 
-	/** Uma linha de agregado: rótulo, número de vendas, unidades e receita. */
-	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record Linha(String rotulo, Long vendas, Long unidades, BigDecimal receita) {
-	}
-
-	/** RF37 — "o quê e quando" (todas as vendas válidas, inclusive anônimas). */
+	/**
+	 * RF37 — "o quê e quando" (todas as vendas válidas, inclusive anônimas). Cada lista é de textos curtos,
+	 * como "Sexta: 21 vendas, R$ 39445".
+	 */
 	@JsonInclude(JsonInclude.Include.NON_EMPTY)
 	public record Vendas(LocalDate periodoInicio, LocalDate periodoFim, long totalVendas, long unidades,
-			BigDecimal receita, BigDecimal ticketMedio, List<Linha> produtosMaisVendidos,
-			List<Linha> categoriasMaisVendidas, List<Linha> porMes, List<Linha> porDiaDaSemana,
-			List<Linha> porHora, List<Linha> formasDePagamento, List<Linha> porCanal) {
+			BigDecimal receita, BigDecimal ticketMedio, List<String> produtosMaisVendidos,
+			List<String> categoriasMaisVendidas, List<String> porMes, List<String> porDiaDaSemana,
+			List<String> horariosComMaisVendas, List<String> formasDePagamento, List<String> porCanal) {
 	}
 
 	/** RF38 — "quem" (só vendas identificadas com consentimento). */
 	@JsonInclude(JsonInclude.Include.NON_EMPTY)
-	public record Clientes(long vendasComGeneroEIdade, long vendasComCidade, List<Linha> generos,
-			List<Linha> faixasEtarias, List<Linha> cidades, List<Cruzamento> generoPorCategoria,
-			List<Cruzamento> faixaEtariaPorCategoria) {
+	public record Clientes(long vendasComGeneroEIdade, long vendasComCidade, List<String> generos,
+			List<String> faixasEtarias, List<String> cidades, List<String> categoriasPorGenero,
+			List<String> categoriasPorFaixaEtaria) {
 	}
 
-	/** Perfil cruzado com categoria: "Feminino" × "Vestuário › Vestidos". */
-	public record Cruzamento(String perfil, String categoria, long unidades) {
-	}
-
-	/** RF39 — percentual de vendas identificadas por loja e canal. */
-	public record Identificacao(String loja, String canal, long vendas, BigDecimal percentualComGeneroEIdade,
-			BigDecimal percentualComCidade) {
-	}
-
-	/** Produto que pode ser usado na campanha: ativo e com saldo na loja (RN19). */
+	/**
+	 * Produto que pode ser usado na campanha: ativo e com saldo na loja (RN19). "parado" e "temFoto" só vão no
+	 * JSON quando são true.
+	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record Candidato(Long id, String nome, String categoria, String descricao, BigDecimal preco,
 			BigDecimal precoPromocionalHoje, LocalDate promocaoAte, int saldo, long unidadesVendidas90Dias,
-			Long diasSemVenda, boolean parado, boolean temFoto) {
+			Long diasSemVenda, @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean parado,
+			@JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean temFoto) {
 	}
 
 	/** RF45 — a data comemorativa e como as categorias venderam nela no ano anterior. */
