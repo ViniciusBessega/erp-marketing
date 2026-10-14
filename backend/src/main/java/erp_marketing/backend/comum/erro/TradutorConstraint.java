@@ -104,7 +104,18 @@ public final class TradutorConstraint {
 			Map.entry("ck_data_comemorativa_antecedencia", "A antecedência deve ser maior que zero."),
 			Map.entry("ck_data_comemorativa_regra", "Data fixa usa dia e mês; n-ésimo dia da semana usa ordem, dia da semana e mês; "
 					+ "Páscoa, Carnaval e Black Friday não usam nenhum desses campos."),
-			Map.entry("fk_campanha_data", "A data comemorativa tem campanhas e não pode ser excluída. Desative-a.")
+			Map.entry("fk_campanha_data", "A data comemorativa tem campanhas e não pode ser excluída. Desative-a."),
+			// campanhas e SLM
+			Map.entry("fk_campanha_produto", "O produto tem campanhas e não pode ser excluído. Desative-o."),
+			Map.entry("fk_campanha_loja", "A loja tem campanhas e não pode ser excluída. Desative-a."),
+			Map.entry("ck_campanha_canal_alvo", "Canal-alvo inválido."),
+			Map.entry("ck_campanha_rede_social", "Rede social inválida: use Instagram ou Facebook."),
+			Map.entry("ck_campanha_formato", "Formato inválido: use feed ou stories."),
+			Map.entry("ck_campanha_origem_data", "Campanha de data comemorativa precisa da data comemorativa."),
+			Map.entry("ck_comparacao_repeticoes", "As repetições vão de 1 a 10."),
+			Map.entry("ck_comparacao_temperatura", "A temperatura vai de 0 a 2."),
+			Map.entry("ck_resultado_notas", "As notas vão de 1 a 5."),
+			Map.entry("uk_resultado_comparacao_execucao", "Esta execução da comparação já foi registrada.")
 	);
 
 	private TradutorConstraint() {

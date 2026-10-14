@@ -3,6 +3,9 @@ import { RotaProtegida } from './auth/RotaProtegida'
 import { Layout } from './components/Layout'
 import { AnalisesPage } from './pages/analises/AnalisesPage'
 import { CalendarioPage } from './pages/calendario/CalendarioPage'
+import { CampanhaPage } from './pages/campanhas/CampanhaPage'
+import { CampanhasPage } from './pages/campanhas/CampanhasPage'
+import { NovaCampanhaPage } from './pages/campanhas/NovaCampanhaPage'
 import { CategoriasPage } from './pages/CategoriasPage'
 import { ClientePage } from './pages/clientes/ClientePage'
 import { ClientesPage } from './pages/clientes/ClientesPage'
@@ -10,6 +13,8 @@ import { ConfiguracoesPage } from './pages/ConfiguracoesPage'
 import { EmpresaPage } from './pages/EmpresaPage'
 import { EstoquePage } from './pages/estoque/EstoquePage'
 import { ProdutosParadosPage } from './pages/estoque/ProdutosParadosPage'
+import { ComparacaoPage } from './pages/ia/ComparacaoPage'
+import { InteligenciaArtificialPage } from './pages/ia/InteligenciaArtificialPage'
 import { IdentidadeVisualPage } from './pages/IdentidadeVisualPage'
 import { ImportacaoPage } from './pages/importacao/ImportacaoPage'
 import { ImportacoesPage } from './pages/importacao/ImportacoesPage'
@@ -56,6 +61,12 @@ export default function App() {
             <Route path="/analises" element={<AnalisesPage />} />
             <Route path="/produtos-parados" element={<ProdutosParadosPage />} />
             <Route path="/calendario" element={<CalendarioPage />} />
+            {/* Campanhas e IA: só o Administrador gera campanhas (RN14) */}
+            <Route path="/campanhas" element={<CampanhasPage />} />
+            <Route path="/campanhas/nova" element={<NovaCampanhaPage />} />
+            <Route path="/campanhas/:id" element={<CampanhaPage />} />
+            <Route path="/ia" element={<InteligenciaArtificialPage />} />
+            <Route path="/ia/comparacoes/:id" element={<ComparacaoPage />} />
             <Route path="/categorias" element={<CategoriasPage />} />
             <Route path="/lojas" element={<LojasPage />} />
             <Route path="/importacoes" element={<ImportacoesPage />} />

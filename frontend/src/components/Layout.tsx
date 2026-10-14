@@ -29,6 +29,8 @@ import ContactsIcon from '@mui/icons-material/Contacts'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
 import InsightsIcon from '@mui/icons-material/Insights'
 import EventIcon from '@mui/icons-material/Event'
+import CampaignIcon from '@mui/icons-material/Campaign'
+import PsychologyIcon from '@mui/icons-material/Psychology'
 import { useAuth } from '../auth/useAuth'
 import { useEmpresa } from '../hooks/useEmpresa'
 import { useMarcaNoNavegador } from '../hooks/useMarcaNoNavegador'
@@ -50,7 +52,9 @@ const ITENS_MENU: ItemMenu[] = [
   { rotulo: 'Estoque', caminho: '/estoque', icone: <WarehouseIcon />, somenteAdmin: false },
   { rotulo: 'Análises', caminho: '/analises', icone: <InsightsIcon />, somenteAdmin: true },
   { rotulo: 'Produtos parados', caminho: '/produtos-parados', icone: <HourglassIcon />, somenteAdmin: true },
+  { rotulo: 'Campanhas', caminho: '/campanhas', icone: <CampaignIcon />, somenteAdmin: true },
   { rotulo: 'Calendário comercial', caminho: '/calendario', icone: <EventIcon />, somenteAdmin: true },
+  { rotulo: 'Inteligência artificial', caminho: '/ia', icone: <PsychologyIcon />, somenteAdmin: true },
   { rotulo: 'Categorias', caminho: '/categorias', icone: <AccountTreeIcon />, somenteAdmin: true },
   { rotulo: 'Lojas', caminho: '/lojas', icone: <StorefrontIcon />, somenteAdmin: true },
   { rotulo: 'Importação', caminho: '/importacoes', icone: <UploadFileIcon />, somenteAdmin: true },

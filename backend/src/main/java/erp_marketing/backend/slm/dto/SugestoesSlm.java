@@ -1,0 +1,16 @@
+package erp_marketing.backend.slm.dto;
+
+import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+/** Resposta da SLM ao pedido de sugestões de campanha (RF48). */
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record SugestoesSlm(List<Sugestao> sugestoes) {
+
+	/** Uma sugestão: produto (entre os candidatos), público, objetivo e a justificativa pelos dados. */
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public record Sugestao(Long produtoId, String publico, String objetivo, String justificativa) {
+	}
+
+}

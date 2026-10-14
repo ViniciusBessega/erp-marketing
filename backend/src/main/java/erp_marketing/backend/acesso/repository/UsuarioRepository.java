@@ -14,4 +14,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long>, JpaSpec
 
 	long countByPerfilAndAtivoTrue(Perfil perfil);
 
+	/** O usuário ativo mais antigo do perfil (a rotina das datas comemorativas cria as campanhas em nome dele). */
+	Optional<Usuario> findFirstByPerfilAndAtivoTrueOrderByIdAsc(Perfil perfil);
+
 }

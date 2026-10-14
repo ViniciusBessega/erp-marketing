@@ -21,6 +21,8 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import erp_marketing.backend.slm.cliente.FalhaSlmException;
+
 /**
  * Converte as exceções em respostas no formato ProblemDetail (RFC 9457), com mensagens em português.
  * Herda de ResponseEntityExceptionHandler, que já trata os erros padrão do Spring MVC.
@@ -38,6 +40,12 @@ public class TratadorGlobalErros extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(RecursoNaoEncontradoException.class)
 	ProblemDetail naoEncontrado(RecursoNaoEncontradoException ex) {
 		return problema(HttpStatus.NOT_FOUND, "Não encontrado", ex.getMessage());
+	}
+
+	/** A IA interna (Ollama) não respondeu, demorou demais ou devolveu respostas fora do formato. */
+	@ExceptionHandler(FalhaSlmException.class)
+	ProblemDetail slm(FalhaSlmException ex) {
+		return problema(ex.getStatus(), "IA interna", ex.getMessage());
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)

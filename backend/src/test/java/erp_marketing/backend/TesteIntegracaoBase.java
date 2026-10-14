@@ -21,7 +21,8 @@ import com.jayway.jsonpath.JsonPath;
  * com as migrations aplicadas. Todas as classes de teste compartilham o mesmo contexto e o mesmo banco,
  * por isso cada teste cria dados com nomes únicos.
  */
-@SpringBootTest(properties = "app.jwt.secret=segredo-somente-para-testes-com-mais-de-32-caracteres")
+@SpringBootTest(properties = { "app.jwt.secret=segredo-somente-para-testes-com-mais-de-32-caracteres",
+		"app.slm.carga-inicial-automatica=false" })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public abstract class TesteIntegracaoBase {

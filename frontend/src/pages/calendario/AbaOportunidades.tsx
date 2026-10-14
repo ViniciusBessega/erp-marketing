@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { Link as RouterLink } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Card, CardContent, Chip, CircularProgress, Stack, Typography } from '@mui/material'
+import { Alert, Button, Card, CardActions, CardContent, Chip, CircularProgress, Stack, Typography } from '@mui/material'
+import CampaignIcon from '@mui/icons-material/Campaign'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import dayjs, { type Dayjs } from 'dayjs'
 import { buscarOportunidades } from '../../api/calendario'
@@ -70,6 +72,16 @@ export function AbaOportunidades() {
               </Typography>
               <ComparativoCategorias comparativo={comparativo} />
             </CardContent>
+            <CardActions>
+              {/* Abre a tela de nova campanha já com a data comemorativa (o ERP decide quando; a IA, o quê) */}
+              <Button
+                startIcon={<CampaignIcon />}
+                component={RouterLink}
+                to={`/campanhas/nova?dataComemorativaId=${ocorrencia.dataComemorativaId}&nome=${encodeURIComponent(ocorrencia.nome)}`}
+              >
+                Criar campanha para esta data
+              </Button>
+            </CardActions>
           </Card>
         ))}
       </Stack>
