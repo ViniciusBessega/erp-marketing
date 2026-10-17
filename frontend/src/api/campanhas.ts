@@ -3,6 +3,7 @@ import type {
   CampanhaEntrada,
   CampanhaResumo,
   CanalAlvo,
+  EdicaoBriefing,
   FormatoCampanha,
   OrigemCampanha,
   RedeSocialCampanha,
@@ -47,8 +48,20 @@ export async function criarCampanha(entrada: CampanhaEntrada) {
   return data
 }
 
-export async function regenerarBriefing(id: number, redeSocial?: RedeSocialCampanha, formato?: FormatoCampanha) {
-  const { data } = await api.post<TarefaIa>(`/campanhas/${id}/briefing`, { redeSocial, formato })
+/** Gera de novo o briefing; "instrucoes" (opcional) diz à IA o que o usuário quer diferente nesta versão. */
+export async function regenerarBriefing(
+  id: number,
+  redeSocial?: RedeSocialCampanha,
+  formato?: FormatoCampanha,
+  instrucoes?: string,
+) {
+  const { data } = await api.post<TarefaIa>(`/campanhas/${id}/briefing`, { redeSocial, formato, instrucoes })
+  return data
+}
+
+/** Grava os textos do briefing corrigidos pelo usuário; devolve a campanha atualizada. */
+export async function editarBriefing(id: number, edicao: EdicaoBriefing) {
+  const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/briefing`, edicao)
   return data
 }
 

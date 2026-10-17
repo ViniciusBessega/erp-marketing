@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -25,6 +26,7 @@ import erp_marketing.backend.calendario.service.OportunidadeService;
 import erp_marketing.backend.campanha.dto.CampanhaDetalhe;
 import erp_marketing.backend.campanha.dto.CampanhaRequest;
 import erp_marketing.backend.campanha.dto.CampanhaResumo;
+import erp_marketing.backend.campanha.dto.EdicaoBriefingRequest;
 import erp_marketing.backend.campanha.dto.RegenerarBriefingRequest;
 import erp_marketing.backend.campanha.dto.ResultadoRotina;
 import erp_marketing.backend.campanha.dto.SugestoesRequest;
@@ -41,6 +43,7 @@ import erp_marketing.backend.catalogo.repository.CategoriaRepository;
 import erp_marketing.backend.catalogo.repository.ProdutoRepository;
 import erp_marketing.backend.comum.erro.NegocioException;
 import erp_marketing.backend.comum.erro.RecursoNaoEncontradoException;
+import erp_marketing.backend.comum.texto.VerificadorTermos;
 import erp_marketing.backend.loja.entity.Loja;
 import erp_marketing.backend.loja.repository.LojaRepository;
 import erp_marketing.backend.slm.cliente.FalhaSlmException;
@@ -252,7 +255,9 @@ public class CampanhaService {
 					c.getCategoria() == null ? null : c.getCategoria().getId(),
 					c.getDataComemorativa() == null ? null : c.getDataComemorativa().getId(), c.getOrigem());
 		});
-		return new PreparoNovoBriefing(id, original, preparador.preparar(original), usuarioId);
+		String instrucoes = pedido == null ? null : pedido.instrucoes();
+		return new PreparoNovoBriefing(id, original, preparador.preparar(original).comInstrucoes(instrucoes),
+				usuarioId);
 	}
 
 	/** Parte demorada: envia à SLM e grava o novo briefing na campanha. */
@@ -269,6 +274,61 @@ public class CampanhaService {
 			verificarRascunho(c);
 			aplicarBriefing(c, original.redeSocial(), original.formato(), briefing, resultado, preparo);
 		});
+	}
+
+	/**
+	 * O Administrador corrige os textos do briefing antes da IA externa (etapa 8). O texto corrigido substitui o
+	 * da campanha; o original da IA continua em contexto_slm.resposta, então dá para comparar os dois. Valem as
+	 * mesmas regras da resposta da IA que se aplicam a texto escrito por pessoa: termos proibidos (RN21) e
+	 * promoção só dentro do período (RN12).
+	 */
+	@Transactional
+	public CampanhaDetalhe editarBriefing(Long id, EdicaoBriefingRequest edicao) {
+		Campanha c = obter(id);
+		if (c.getStatus() != StatusCampanha.RASCUNHO) {
+			throw new NegocioException("Só é possível editar o briefing de uma campanha em rascunho.");
+		}
+		BriefingSlm atual = slmService.ler(c.getBriefing(), BriefingSlm.class);
+		if (atual == null) {
+			throw new NegocioException("A campanha ainda não tem briefing para editar.");
+		}
+		BriefingSlm editado = new BriefingSlm(atual.produtoId(), edicao.publico().strip(), edicao.objetivo().strip(),
+				edicao.tomVoz().strip(), edicao.mensagemPrincipal().strip(), edicao.chamadaParaAcao().strip(),
+				atual.redeSocial(), atual.formato(), edicao.promptImagem().strip(), atual.justificativa(),
+				atual.avisoDados());
+
+		String textos = String.join("\n", editado.publico(), editado.objetivo(), editado.tomVoz(),
+				editado.mensagemPrincipal(), editado.chamadaParaAcao(), editado.promptImagem());
+		List<String> proibidos = VerificadorTermos.encontrar(textos, montador.termosProibidos());
+		if (!proibidos.isEmpty()) {
+			throw new NegocioException("O texto usa termos proibidos pela marca: " + String.join(", ", proibidos)
+					+ ". Troque-os antes de salvar.");
+		}
+		String divulgado = String.join("\n", editado.mensagemPrincipal(), editado.chamadaParaAcao(),
+				editado.promptImagem());
+		if (!c.getProduto().emPromocaoEm(LocalDate.now()) && ValidadorRespostaSlm.citaPromocao(divulgado)) {
+			throw new NegocioException("O produto não está em promoção hoje, então a mensagem, a chamada para ação "
+					+ "e a descrição da imagem não podem citar promoção, desconto nem cupom (RN12).");
+		}
+		c.setBriefing(slmService.json(editado));
+		return detalhar(id);
+	}
+
+	/**
+	 * Os textos que o usuário pode editar são diferentes dos que a IA devolveu? Compara com a resposta gravada
+	 * no envio (contexto_slm), que nunca muda.
+	 */
+	private boolean briefingEditado(Campanha c, BriefingSlm briefing) {
+		if (briefing == null || c.getContextoSlm() == null || c.getContextoSlm().getResposta() == null) {
+			return false;
+		}
+		BriefingSlm original = slmService.ler(c.getContextoSlm().getResposta(), BriefingSlm.class);
+		return original != null && !(Objects.equals(briefing.publico(), original.publico())
+				&& Objects.equals(briefing.objetivo(), original.objetivo())
+				&& Objects.equals(briefing.tomVoz(), original.tomVoz())
+				&& Objects.equals(briefing.mensagemPrincipal(), original.mensagemPrincipal())
+				&& Objects.equals(briefing.chamadaParaAcao(), original.chamadaParaAcao())
+				&& Objects.equals(briefing.promptImagem(), original.promptImagem()));
 	}
 
 	private static void verificarRascunho(Campanha c) {
@@ -318,6 +378,7 @@ public class CampanhaService {
 	public CampanhaDetalhe detalhar(Long id) {
 		Campanha c = campanhaRepository.buscarDetalhe(id)
 				.orElseThrow(() -> new RecursoNaoEncontradoException("Campanha não encontrada."));
+		BriefingSlm briefing = slmService.ler(c.getBriefing(), BriefingSlm.class);
 		return new CampanhaDetalhe(c.getId(), c.getCriadaEm(), c.getStatus(), c.getOrigem(), c.getLoja().getId(),
 				c.getLoja().getNome(), c.getLoja().getTipo(), c.getProduto().getId(), c.getProduto().getNome(),
 				c.getCategoria() == null ? null : c.getCategoria().getId(),
@@ -325,7 +386,7 @@ public class CampanhaService {
 				c.getDataComemorativa() == null ? null : c.getDataComemorativa().getId(),
 				c.getDataComemorativa() == null ? null : c.getDataComemorativa().getNome(), c.getCanalAlvo(),
 				c.getRedeSocial(), c.getFormato(), c.isBaixaConfianca(), c.getCriadaPor().getNome(),
-				slmService.ler(c.getBriefing(), BriefingSlm.class),
+				briefing, briefingEditado(c, briefing),
 				c.getContextoSlm() == null ? null : ContextoSlmResumo.de(c.getContextoSlm()));
 	}
 

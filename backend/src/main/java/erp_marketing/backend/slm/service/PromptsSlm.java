@@ -25,6 +25,14 @@ public final class PromptsSlm {
 			Baseie cada afirmação nos dados recebidos e cite números deles. Quando os dados não forem suficientes, \
 			diga isso em vez de inventar números. Seja direto: textos curtos, sem repetir os dados.""";
 
+	/**
+	 * O id do produto serve só para o sistema saber qual produto o modelo escolheu (campo produtoId). Nos textos
+	 * ele não significa nada para o cliente, e modelos pequenos tendem a copiá-lo ("o modelo 59").
+	 */
+	private static final String REGRA_NOME_PRODUTO = "Nos textos, chame o produto pelo nome "
+			+ "(o nome dele na lista de candidatos). O id serve só para o campo produtoId: nunca escreva o id ou o número "
+			+ "do produto em nenhum texto.";
+
 	private PromptsSlm() {
 	}
 
@@ -64,16 +72,22 @@ public final class PromptsSlm {
 				5. %s
 				6. %s
 				7. Os percentuais em vendasIdentificadas dizem quanto do perfil de clientes é confiável: abaixo \
-				de 30%%, dê menos peso a gênero e idade.""".formatted(regraTermos(termosProibidos),
-				regraConfiancaSugestoes(confianca)));
+				de 30%%, dê menos peso a gênero e idade.
+				8. %s""".formatted(regraTermos(termosProibidos), regraConfiancaSugestoes(confianca),
+				REGRA_NOME_PRODUTO));
 	}
 
 	/** RF49: o briefing de uma campanha. */
 	public static String briefing(CanalAlvo canal, RedeSocialCampanha rede, FormatoCampanha formato,
-			Long produtoEscolhido, Confianca confianca, boolean dataSemHistorico, String nomeData,
-			List<String> termosProibidos, String dadosJson) {
+			Long produtoEscolhido, String nomeProdutoEscolhido, Confianca confianca, boolean dataSemHistorico,
+			String nomeData, List<String> termosProibidos, String dadosJson) {
+		// Com o produto já escolhido, o nome vai escrito: citar o caminho do campo fez um modelo pequeno copiar
+		// "{produtosCandidatos.nome}" literalmente na mensagem
+		String regraMensagem = nomeProdutoEscolhido != null
+				? "A mensagemPrincipal deve citar o produto pelo nome: \"" + nomeProdutoEscolhido + "\"."
+				: "A mensagemPrincipal deve citar pelo nome o produto escolhido (o nome dele na lista de candidatos).";
 		String regraProduto = produtoEscolhido != null
-				? "produtoId: use exatamente o produto " + produtoEscolhido + ", que o usuário escolheu."
+				? "produtoId: use exatamente o id " + produtoEscolhido + ", do produto que o usuário escolheu."
 				: "produtoId: escolha UM produto da lista produtosCandidatos (só ids dessa lista). Prefira "
 						+ "produtos parados (parado = true) quando fizer sentido para a campanha.";
 		String regraData = nomeData == null ? ""
@@ -87,7 +101,7 @@ public final class PromptsSlm {
 				3. tomVoz: aplique o tom de voz da marca (empresa.tomVoz e empresa.tomVozDescricao).
 				4. %s
 				5. Só fale de promoção, desconto ou preço promocional se o produto escolhido tiver \
-				precoPromocionalHoje. Se não tiver, não cite promoção nenhuma.
+				precoPromocionalHoje. Se não tiver, não cite promoção, desconto, cupom nem percentual de desconto.
 				6. promptImagem: até 3 frases descrevendo, em português, a imagem que uma IA de imagens deve \
 				criar a partir da FOTO do produto, que será enviada junto: cenário, luz, composição e as cores da \
 				marca (empresa.coresDaMarca), na proporção %s. Não peça logo nem texto escrito na imagem: o logo \
@@ -97,10 +111,23 @@ public final class PromptsSlm {
 				8. justificativa: até 2 frases, com números dos dados, explicando o produto, o público e o objetivo.
 				9. avisoDados: %s
 				10. redeSocial deve ser "%s" e formato deve ser "%s".
-				11. publico, objetivo, tomVoz, mensagemPrincipal e chamadaParaAcao: uma frase curta cada.""".formatted(
+				11. publico, objetivo, tomVoz, mensagemPrincipal e chamadaParaAcao: uma frase curta cada. %s
+				12. %s
+				13. Não deixe espaços para alguém preencher, como [link], [endereço] ou {plataforma}: escreva o \
+				dado real que está nos dados (nome da plataforma, endereço da loja).""".formatted(
 				nomeRede(rede), formato.name().toLowerCase(), proporcao(formato), nomeCanal(canal), regraData,
 				regraProduto, regraCanal(canal), regraTermos(termosProibidos), proporcao(formato),
-				regraAviso(confianca, dataSemHistorico), rede.name(), formato.name()));
+				regraAviso(confianca, dataSemHistorico), rede.name(), formato.name(), regraMensagem,
+				REGRA_NOME_PRODUTO));
+	}
+
+	/**
+	 * Ao gerar de novo o briefing, o usuário pode dizer o que quer diferente ("fale com mães", "cite a Shopee").
+	 * Vai no fim da mensagem, depois das regras: as regras continuam valendo e o validador continua conferindo.
+	 */
+	public static String comInstrucoesDoUsuario(String mensagem, String instrucoes) {
+		return mensagem + "\n\nPEDIDO DO USUÁRIO para esta nova versão do briefing (siga estas orientações, desde "
+				+ "que não contrariem as regras acima):\n" + instrucoes.strip();
 	}
 
 	/** Acrescentado na nova tentativa, para o modelo corrigir o que foi recusado. */

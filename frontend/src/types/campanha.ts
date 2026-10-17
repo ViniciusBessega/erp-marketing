@@ -82,7 +82,19 @@ export interface CampanhaDetalhe {
   baixaConfianca: boolean
   criadaPorNome: string
   briefing: Briefing | null
+  /** O usuário mudou algum texto do briefing que a IA devolveu (o original fica no envio) */
+  briefingEditado: boolean
   envio: ContextoSlmResumo | null
+}
+
+/** Textos do briefing que o Administrador pode corrigir antes da IA externa */
+export interface EdicaoBriefing {
+  publico: string
+  objetivo: string
+  tomVoz: string
+  mensagemPrincipal: string
+  chamadaParaAcao: string
+  promptImagem: string
 }
 
 /** Pedido de campanha (RF50): produto OU categoria são opcionais */

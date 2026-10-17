@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -236,6 +237,99 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("DESCARTADA"));
 		mvc.perform(post(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin)))
+				.andExpect(status().isUnprocessableContent());
+	}
+
+	@Test
+	void gerarDeNovoLevaAsInstrucoesDoUsuarioParaAIa() throws Exception {
+		long campanha = id(campanhaGerada(admin, """
+				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED", "produtoId": %d}
+				""".formatted(loja, produto)).andReturn().getResponse().getContentAsString());
+		int pedidosAntes = modelo.pedidos().size();
+
+		String tarefa = tarefaTerminada(admin, mvc.perform(post(URL + "/" + campanha + "/briefing")
+				.header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"instrucoes\": \"Fale com mães e use um tom mais sério\"}")));
+		assertThat((String) JsonPath.read(tarefa, "$.situacao")).isEqualTo("CONCLUIDA");
+		assertThat((String) JsonPath.read(tarefa, "$.descricao")).contains("com as suas instruções");
+		// As instruções vão no fim da mensagem, depois das regras (que continuam valendo)
+		String mensagem = modelo.pedidos().get(pedidosAntes).mensagem();
+		assertThat(mensagem).contains("PEDIDO DO USUÁRIO").endsWith("Fale com mães e use um tom mais sério");
+		assertThat(mensagem.indexOf("Regras:")).isLessThan(mensagem.indexOf("PEDIDO DO USUÁRIO"));
+
+		// Sem instruções, a mensagem fica como antes
+		tarefaTerminada(admin, mvc.perform(post(URL + "/" + campanha + "/briefing")
+				.header("Authorization", bearer(admin))));
+		assertThat(modelo.pedidos().getLast().mensagem()).doesNotContain("PEDIDO DO USUÁRIO");
+
+		// Instruções longas demais são recusadas na hora
+		mvc.perform(post(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"instrucoes\": \"%s\"}".formatted("a".repeat(501))))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void administradorEditaOsTextosDoBriefingDoRascunho() throws Exception {
+		String resposta = campanhaGerada(admin, """
+				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED", "produtoId": %d}
+				""".formatted(loja, produto))
+				.andReturn().getResponse().getContentAsString();
+		long campanha = id(resposta);
+		assertThat((Boolean) JsonPath.read(resposta, "$.briefingEditado")).isFalse();
+		String justificativa = JsonPath.read(resposta, "$.briefing.justificativa");
+		String edicao = """
+				{"publico": "Mães de 25 a 40 anos", "objetivo": "Vender mais vestidos", "tomVoz": "Acolhedor",
+				 "mensagemPrincipal": "%s", "chamadaParaAcao": "Venha à loja da Rua X, 100",
+				 "promptImagem": "Vestido em manequim, luz natural"}""";
+
+		mvc.perform(patch(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content(edicao.formatted("O vestido que ela merece")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.briefing.mensagemPrincipal").value("O vestido que ela merece"))
+				.andExpect(jsonPath("$.briefing.publico").value("Mães de 25 a 40 anos"))
+				// produto, rede, formato e a explicação da IA não mudam
+				.andExpect(jsonPath("$.briefing.produtoId").value(produto))
+				.andExpect(jsonPath("$.briefing.redeSocial").value("INSTAGRAM"))
+				.andExpect(jsonPath("$.briefing.justificativa").value(justificativa))
+				.andExpect(jsonPath("$.briefingEditado").value(true));
+
+		// RN12: o produto não está em promoção, então a pessoa também não pode citar desconto
+		mvc.perform(patch(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content(edicao.formatted("Ganhe 10% de desconto")))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.detail").value(containsString("promoção")));
+		// RN21: termo proibido da marca
+		String termo = unico("proibido");
+		// O termo pertence à empresa: o registro dela precisa existir antes
+		mvc.perform(put("/api/empresa").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"nome\": \"Loja Exemplo\", \"redesSociais\": []}"))
+				.andExpect(status().isOk());
+		mvc.perform(post("/api/empresa/termos-proibidos").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"termo\": \"%s\"}".formatted(termo)))
+				.andExpect(status().isCreated());
+		mvc.perform(patch(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content(edicao.formatted("Tudo " + termo.toUpperCase())))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.detail").value(containsString(termo)));
+		// Campo vazio
+		mvc.perform(patch(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content(edicao.formatted(" ")))
+				.andExpect(status().isBadRequest());
+		// O que vale continua sendo a última edição aceita
+		mvc.perform(get(URL + "/" + campanha).header("Authorization", bearer(admin)))
+				.andExpect(jsonPath("$.briefing.mensagemPrincipal").value("O vestido que ela merece"));
+
+		// Operador não edita; campanha descartada não é editada
+		String login = unico("operador");
+		criarUsuario(admin, login, "OPERADOR", loja);
+		mvc.perform(patch(URL + "/" + campanha + "/briefing").header("Authorization", bearer(token(login, "senha12345")))
+				.contentType(MediaType.APPLICATION_JSON).content(edicao.formatted("Oi")))
+				.andExpect(status().isForbidden());
+		mvc.perform(patch(URL + "/" + campanha + "/descartar").header("Authorization", bearer(admin)))
+				.andExpect(status().isOk());
+		mvc.perform(patch(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content(edicao.formatted("Oi")))
 				.andExpect(status().isUnprocessableContent());
 	}
 

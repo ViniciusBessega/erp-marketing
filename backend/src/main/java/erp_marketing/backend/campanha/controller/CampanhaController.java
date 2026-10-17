@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import erp_marketing.backend.campanha.dto.CampanhaDetalhe;
 import erp_marketing.backend.campanha.dto.CampanhaRequest;
 import erp_marketing.backend.campanha.dto.CampanhaResumo;
+import erp_marketing.backend.campanha.dto.EdicaoBriefingRequest;
 import erp_marketing.backend.campanha.dto.RegenerarBriefingRequest;
 import erp_marketing.backend.campanha.dto.ResultadoRotina;
 import erp_marketing.backend.campanha.dto.SugestoesRequest;
@@ -85,12 +86,24 @@ public class CampanhaController {
 		return tarefasIa.criarCampanha(request, UsuarioLogado.id());
 	}
 
-	/** Gera de novo o briefing de um rascunho (mesmo produto; rede e formato podem mudar), em segundo plano. */
+	/**
+	 * Gera de novo o briefing de um rascunho (mesmo produto; rede e formato podem mudar), em segundo plano.
+	 * As instruções opcionais dizem à IA o que o usuário quer diferente nesta versão.
+	 */
 	@PostMapping("/{id}/briefing")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	public TarefaIa regenerarBriefing(@PathVariable Long id,
-			@RequestBody(required = false) RegenerarBriefingRequest request) {
+			@Valid @RequestBody(required = false) RegenerarBriefingRequest request) {
 		return tarefasIa.regenerarBriefing(id, request, UsuarioLogado.id());
+	}
+
+	/**
+	 * O Administrador corrige os textos do briefing de um rascunho antes da IA externa. Responde com a campanha
+	 * atualizada; o texto original da IA continua no envio (contexto_slm).
+	 */
+	@PatchMapping("/{id}/briefing")
+	public CampanhaDetalhe editarBriefing(@PathVariable Long id, @Valid @RequestBody EdicaoBriefingRequest request) {
+		return campanhaService.editarBriefing(id, request);
 	}
 
 	/** Pedidos à IA feitos desde que o sistema ligou (os últimos 50), do mais novo para o mais antigo. */

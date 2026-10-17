@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   Button,
+  Chip,
   CircularProgress,
   Divider,
   MenuItem,
@@ -15,8 +16,9 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
 import DeleteIcon from '@mui/icons-material/Delete'
+import EditIcon from '@mui/icons-material/Edit'
 import VisibilityIcon from '@mui/icons-material/Visibility'
-import { buscarCampanha, descartarCampanha, regenerarBriefing } from '../../api/campanhas'
+import { buscarCampanha, descartarCampanha, editarBriefing, regenerarBriefing } from '../../api/campanhas'
 import { mensagemDeErro } from '../../api/erros'
 import { ConfirmacaoDialog } from '../../components/ConfirmacaoDialog'
 import {
@@ -25,6 +27,7 @@ import {
   ROTULO_ORIGEM,
   ROTULO_REDE,
   tarefaAtiva,
+  type EdicaoBriefing,
   type FormatoCampanha,
   type RedeSocialCampanha,
 } from '../../types/campanha'
@@ -33,6 +36,7 @@ import { formatarDataHora, formatarNumero } from '../../utils/formato'
 import { EnvioDialog } from '../ia/EnvioDialog'
 import { AguardandoIa } from './AguardandoIa'
 import { CartaoBriefing } from './CartaoBriefing'
+import { EdicaoBriefingDialog } from './EdicaoBriefingDialog'
 import { ChipStatusCampanha } from './ChipStatusCampanha'
 import { AlertaContexto } from './SugestoesSlm'
 
@@ -43,6 +47,9 @@ export function CampanhaPage() {
   const queryClient = useQueryClient()
   const [envioAberto, setEnvioAberto] = useState<number | null>(null)
   const [confirmandoDescarte, setConfirmandoDescarte] = useState(false)
+  const [editando, setEditando] = useState(false)
+  // O que o usuário quer diferente no próximo "gerar de novo" (vai para a IA junto com o pedido)
+  const [instrucoes, setInstrucoes] = useState('')
   // Rede e formato para a nova geração; null = manter os atuais
   const [novaRede, setNovaRede] = useState<RedeSocialCampanha | null>(null)
   const [novoFormato, setNovoFormato] = useState<FormatoCampanha | null>(null)
@@ -62,14 +69,23 @@ export function CampanhaPage() {
   const gerandoDeNovo = ultimoPedido !== undefined && tarefaAtiva(ultimoPedido)
 
   const regenerar = useMutation({
-    mutationFn: () => regenerarBriefing(id, novaRede ?? undefined, novoFormato ?? undefined),
+    mutationFn: () =>
+      regenerarBriefing(id, novaRede ?? undefined, novoFormato ?? undefined, instrucoes.trim() || undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tarefas-ia'] })
       setNovaRede(null)
       setNovoFormato(null)
+      setInstrucoes('')
     },
   })
   const ocupado = regenerar.isPending || gerandoDeNovo
+  const editar = useMutation({
+    mutationFn: (edicao: EdicaoBriefing) => editarBriefing(id, edicao),
+    onSuccess: (nova) => {
+      atualizado(nova)
+      setEditando(false)
+    },
+  })
   const descartar = useMutation({
     mutationFn: () => descartarCampanha(id),
     onSuccess: (nova) => {
@@ -108,9 +124,23 @@ export function CampanhaPage() {
       {envio?.alertaContexto && <AlertaContexto />}
 
       <Divider sx={{ my: 2 }} />
-      <Typography variant="h6" gutterBottom>
-        Briefing da IA
-      </Typography>
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1 }}>
+        <Typography variant="h6">Briefing da IA</Typography>
+        {campanha.briefingEditado && <Chip size="small" color="info" label="Editado por você" />}
+        {rascunho && campanha.briefing && (
+          <Button
+            size="small"
+            startIcon={<EditIcon />}
+            disabled={ocupado}
+            onClick={() => {
+              editar.reset() // limpa o erro de uma tentativa anterior
+              setEditando(true)
+            }}
+          >
+            Editar textos
+          </Button>
+        )}
+      </Stack>
       {campanha.briefing ? <CartaoBriefing briefing={campanha.briefing} /> : <Alert severity="info">Sem briefing.</Alert>}
 
       {envio && (
@@ -128,7 +158,22 @@ export function CampanhaPage() {
           <Divider sx={{ my: 2 }} />
           <Typography variant="subtitle1" gutterBottom>
             Não gostou? Gere de novo (com os dados de vendas atualizados) ou descarte.
+            {campanha.briefingEditado && ' Gerar de novo substitui os textos que você editou.'}
           </Typography>
+          <TextField
+            label="O que você quer diferente nesta nova versão? (opcional)"
+            placeholder="Ex.: fale com mães, use um tom mais sério, cite que entregamos pela Shopee"
+            value={instrucoes}
+            onChange={(e) => setInstrucoes(e.target.value)}
+            disabled={ocupado}
+            multiline
+            minRows={2}
+            fullWidth
+            // slotProps.htmlInput passa atributos direto ao <textarea>: aqui, o limite de caracteres
+            slotProps={{ htmlInput: { maxLength: 500 } }}
+            helperText={`A IA segue suas orientações sem quebrar as regras da marca e da campanha. ${instrucoes.length}/500`}
+            sx={{ mb: 2 }}
+          />
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: 'center' }}>
             <TextField
               select
@@ -186,6 +231,16 @@ export function CampanhaPage() {
         </>
       )}
 
+      {campanha.briefing && (
+        <EdicaoBriefingDialog
+          aberto={editando}
+          briefing={campanha.briefing}
+          salvando={editar.isPending}
+          erro={editar.error ? mensagemDeErro(editar.error) : null}
+          aoFechar={() => setEditando(false)}
+          aoSalvar={(edicao) => editar.mutate(edicao)}
+        />
+      )}
       <EnvioDialog envioId={envioAberto} aoFechar={() => setEnvioAberto(null)} />
       <ConfirmacaoDialog
         aberto={confirmandoDescarte}

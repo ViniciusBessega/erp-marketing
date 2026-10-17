@@ -79,6 +79,15 @@ public class PreparadorBriefing {
 			return ValidadorRespostaSlm.validar(briefing, regras);
 		}
 
+		/** Cópia com as orientações do usuário no fim da mensagem (usada ao gerar de novo o briefing). */
+		public Preparo comInstrucoes(String instrucoes) {
+			if (instrucoes == null || instrucoes.isBlank()) {
+				return this;
+			}
+			return new Preparo(pedido, loja, PromptsSlm.comInstrucoesDoUsuario(mensagem, instrucoes), regras,
+					candidatos, confianca, dataSemHistorico, periodoInicio, periodoFim);
+		}
+
 		/** Envio de briefing para o SlmService. */
 		public SlmService.Envio envio(Long usuarioId) {
 			return new SlmService.Envio(FinalidadeContexto.BRIEFING, mensagem,
@@ -119,12 +128,16 @@ public class PreparadorBriefing {
 		ParaCampanha dados = montador.paraCampanha(loja.getId(), dadosPedido, candidatos, oportunidade);
 
 		boolean semHistorico = oportunidade != null && oportunidade.comparativo().semHistorico();
+		String nomeEscolhido = pedido.produtoId() == null ? null
+				: candidatos.stream().filter(c -> c.id().equals(pedido.produtoId())).map(Candidato::nome).findFirst()
+						.orElse(null);
 		String mensagem = PromptsSlm.briefing(pedido.canalAlvo(), pedido.redeSocial(), pedido.formato(),
-				pedido.produtoId(), confianca, semHistorico,
+				pedido.produtoId(), nomeEscolhido, confianca, semHistorico,
 				oportunidade == null ? null : oportunidade.ocorrencia().nome(), termos, slmService.json(dados));
 		RegrasBriefing regras = new RegrasBriefing(ids(candidatos),
 				candidatos.stream().filter(c -> c.precoPromocionalHoje() == null).map(Candidato::id)
 						.collect(Collectors.toSet()),
+				candidatos.stream().collect(Collectors.toMap(Candidato::id, Candidato::nome)),
 				pedido.redeSocial().name(), pedido.formato().name(), termos);
 		return new Preparo(pedido, loja, mensagem, regras, candidatos, confianca, semHistorico,
 				dados.vendas().periodoInicio(), dados.vendas().periodoFim());

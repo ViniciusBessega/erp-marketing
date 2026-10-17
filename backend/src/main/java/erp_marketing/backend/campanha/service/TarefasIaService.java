@@ -82,7 +82,9 @@ public class TarefasIaService {
 	/** Novo briefing de um rascunho em segundo plano. */
 	public TarefaIa regenerarBriefing(Long campanhaId, RegenerarBriefingRequest pedido, Long usuarioId) {
 		CampanhaService.PreparoNovoBriefing novo = campanhaService.prepararNovoBriefing(campanhaId, pedido, usuarioId);
-		TarefaIa tarefa = registrar(TarefaIa.Tipo.NOVO_BRIEFING, "Novo briefing da campanha nº " + campanhaId,
+		boolean comInstrucoes = pedido != null && pedido.instrucoes() != null && !pedido.instrucoes().isBlank();
+		TarefaIa tarefa = registrar(TarefaIa.Tipo.NOVO_BRIEFING, "Novo briefing da campanha nº " + campanhaId
+				+ (comInstrucoes ? " (com as suas instruções)" : ""),
 				usuarioId, campanhaId, null);
 		executar(tarefa.id(), () -> {
 			campanhaService.concluirNovoBriefing(novo);

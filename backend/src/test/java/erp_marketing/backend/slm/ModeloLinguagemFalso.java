@@ -90,7 +90,8 @@ public class ModeloLinguagemFalso implements ModeloLinguagem {
 		briefing.put("publico", "Adultos da cidade");
 		briefing.put("objetivo", "Aumentar as vendas");
 		briefing.put("tomVoz", "Descontraído");
-		briefing.put("mensagemPrincipal", "Conheça o produto");
+		// A mensagem cita o produto pelo nome, como o validador exige
+		briefing.put("mensagemPrincipal", "Conheça " + dados.path("produtosCandidatos").path(0).path("nome").asString());
 		briefing.put("chamadaParaAcao", "Visite a loja");
 		briefing.put("redeSocial", pedidoUsuario.path("redeSocial").asString());
 		briefing.put("formato", pedidoUsuario.path("formato").asString());
@@ -105,11 +106,15 @@ public class ModeloLinguagemFalso implements ModeloLinguagem {
 		return (Map<String, Object>) esquema.get("properties");
 	}
 
-	/** O JSON de dados que vem depois do marcador (sem a correção que a nova tentativa acrescenta no fim). */
+	/**
+	 * O JSON de dados: a linha logo depois do marcador (o JSON é compacto, numa linha só). Não dá para cortar na
+	 * última "}" da mensagem, porque o texto da tarefa também pode ter chaves (ex.: "{plataforma}").
+	 */
 	private JsonNode dados(String mensagem) {
 		String depois = mensagem.substring(mensagem.indexOf(PromptsSlm.MARCADOR_DADOS)
-				+ PromptsSlm.MARCADOR_DADOS.length());
-		return json.readTree(depois.substring(0, depois.lastIndexOf('}') + 1));
+				+ PromptsSlm.MARCADOR_DADOS.length()).stripLeading();
+		int fimLinha = depois.indexOf('\n');
+		return json.readTree(fimLinha >= 0 ? depois.substring(0, fimLinha) : depois);
 	}
 
 }
