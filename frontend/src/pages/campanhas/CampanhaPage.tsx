@@ -38,9 +38,13 @@ import { AguardandoIa } from './AguardandoIa'
 import { CartaoBriefing } from './CartaoBriefing'
 import { EdicaoBriefingDialog } from './EdicaoBriefingDialog'
 import { ChipStatusCampanha } from './ChipStatusCampanha'
+import { SecaoConteudo } from './SecaoConteudo'
 import { AlertaContexto } from './SugestoesSlm'
 
-/** Detalhe da campanha: briefing da IA, o que foi enviado a ela, gerar de novo e descartar. */
+/**
+ * Detalhe da campanha: briefing da IA interna, o que foi enviado a ela, gerar de novo e descartar; depois, a imagem
+ * e a legenda da IA externa, a revisão e a aprovação (SecaoConteudo).
+ */
 export function CampanhaPage() {
   // useParams lê o ":id" da rota /campanhas/:id
   const id = Number(useParams().id)
@@ -97,7 +101,8 @@ export function CampanhaPage() {
   if (isLoading) return <CircularProgress />
   if (error || !campanha) return <Alert severity="error">{mensagemDeErro(error)}</Alert>
 
-  const rascunho = campanha.status === 'RASCUNHO'
+  // Rascunho ou gerada: o briefing ainda pode ser editado ou gerado de novo, e a campanha descartada
+  const editavel = campanha.status === 'RASCUNHO' || campanha.status === 'GERADA'
   const envio = campanha.envio
 
   return (
@@ -127,7 +132,7 @@ export function CampanhaPage() {
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1 }}>
         <Typography variant="h6">Briefing da IA</Typography>
         {campanha.briefingEditado && <Chip size="small" color="info" label="Editado por você" />}
-        {rascunho && campanha.briefing && (
+        {editavel && campanha.briefing && (
           <Button
             size="small"
             startIcon={<EditIcon />}
@@ -153,11 +158,11 @@ export function CampanhaPage() {
         </Typography>
       )}
 
-      {rascunho && (
+      {editavel && (
         <>
           <Divider sx={{ my: 2 }} />
           <Typography variant="subtitle1" gutterBottom>
-            Não gostou? Gere de novo (com os dados de vendas atualizados) ou descarte.
+            Não gostou do briefing? Gere de novo (com os dados de vendas atualizados) ou descarte a campanha.
             {campanha.briefingEditado && ' Gerar de novo substitui os textos que você editou.'}
           </Typography>
           <TextField
@@ -225,11 +230,10 @@ export function CampanhaPage() {
             )}
             {regenerar.error && <Alert severity="error">{mensagemDeErro(regenerar.error)}</Alert>}
           </Stack>
-          <Alert severity="info" sx={{ mt: 2 }}>
-            A geração da imagem e da legenda pela IA externa, a revisão e a aprovação chegam na próxima etapa.
-          </Alert>
         </>
       )}
+
+      <SecaoConteudo campanha={campanha} aoAtualizar={atualizado} />
 
       {campanha.briefing && (
         <EdicaoBriefingDialog

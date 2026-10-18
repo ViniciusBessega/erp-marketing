@@ -18,16 +18,18 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * @param promptImagem      prompt para a IA externa gerar a imagem a partir da foto do produto, sem logo (RN20)
  * @param justificativa     por que esta campanha, com base nos dados
  * @param avisoDados        baixa confiança (RN15) ou falta de histórico da data (RN23); vazio se não houver
+ * @param tituloImagem      frase curta de impacto que a IA externa escreve na imagem (o "letreiro" do post).
+ *                          Briefings anteriores a este campo não o têm (nulo): a imagem sai sem letreiro.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record BriefingSlm(Long produtoId, String publico, String objetivo, String tomVoz, String mensagemPrincipal,
 		String chamadaParaAcao, String redeSocial, String formato, String promptImagem, String justificativa,
-		String avisoDados) {
+		String avisoDados, String tituloImagem) {
 
-	/** Cópia com outro aviso (o sistema completa o aviso quando o modelo esquece, RN15 e RN23). */
+	/** Cópia com outro aviso (o sistema completa ou limpa o aviso, RN15 e RN23). */
 	public BriefingSlm comAviso(String aviso) {
 		return new BriefingSlm(produtoId, publico, objetivo, tomVoz, mensagemPrincipal, chamadaParaAcao, redeSocial,
-				formato, promptImagem, justificativa, aviso);
+				formato, promptImagem, justificativa, aviso, tituloImagem);
 	}
 
 }

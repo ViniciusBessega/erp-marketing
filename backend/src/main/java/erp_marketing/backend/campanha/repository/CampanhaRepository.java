@@ -24,6 +24,7 @@ public interface CampanhaRepository extends JpaRepository<Campanha, Long>, JpaSp
 	@Query("""
 			select c from Campanha c join fetch c.loja join fetch c.produto join fetch c.criadaPor
 			left join fetch c.categoria left join fetch c.dataComemorativa left join fetch c.contextoSlm
+			left join fetch c.aprovadaPor
 			where c.id = :id""")
 	Optional<Campanha> buscarDetalhe(Long id);
 

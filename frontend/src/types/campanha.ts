@@ -85,6 +85,43 @@ export interface CampanhaDetalhe {
   /** O usuário mudou algum texto do briefing que a IA devolveu (o original fica no envio) */
   briefingEditado: boolean
   envio: ContextoSlmResumo | null
+  // ---- conteúdo da IA externa (etapa 8)
+  /** A legenda que vale: a editada pelo usuário ou, sem edição, a da versão selecionada */
+  legenda: string | null
+  legendaEditada: boolean
+  /** Termos proibidos encontrados na legenda (RN21): enquanto houver, não dá para aprovar */
+  termosNaLegenda: string[]
+  /** A legenda fala em promoção, mas o produto não está em promoção hoje (RN12) */
+  promocaoForaDoPeriodo: boolean
+  /** Versões geradas, da mais nova para a mais antiga (sem a imagem, que é buscada à parte) */
+  geracoes: GeracaoResumo[]
+  aprovadaEm: string | null
+  aprovadaPorNome: string | null
+  /** Sem imagem principal, a IA externa gera só a legenda (RN11) */
+  produtoTemImagem: boolean
+  empresaTemLogo: boolean
+}
+
+/** Uma versão de imagem e legenda devolvida pela IA externa */
+export interface GeracaoResumo {
+  id: number
+  criadaEm: string
+  promptEnviado: string
+  legendaGerada: string
+  /** null = só legenda (produto sem foto) */
+  imagemMime: string | null
+  selecionada: boolean
+  chamadaId: number
+}
+
+/** Uma chamada à IA externa (RF58) */
+export interface ChamadaApi {
+  id: number
+  dataHora: string
+  provedor: string
+  duracaoMs: number
+  sucesso: boolean
+  mensagemErro: string | null
 }
 
 /** Textos do briefing que o Administrador pode corrigir antes da IA externa */
@@ -95,6 +132,8 @@ export interface EdicaoBriefing {
   mensagemPrincipal: string
   chamadaParaAcao: string
   promptImagem: string
+  /** Em branco = imagem sem letreiro */
+  tituloImagem: string
 }
 
 /** Pedido de campanha (RF50): produto OU categoria são opcionais */
@@ -132,7 +171,7 @@ export interface Sugestoes {
 
 // ---------------------------------------------------------------- pedidos à IA em segundo plano
 
-export type TipoTarefaIa = 'SUGESTOES' | 'BRIEFING' | 'NOVO_BRIEFING'
+export type TipoTarefaIa = 'SUGESTOES' | 'BRIEFING' | 'NOVO_BRIEFING' | 'GERACAO'
 export type SituacaoTarefaIa = 'NA_FILA' | 'EM_ANDAMENTO' | 'CONCLUIDA' | 'ERRO'
 
 export const ROTULO_SITUACAO_TAREFA: Record<SituacaoTarefaIa, string> = {
@@ -153,7 +192,10 @@ export interface TarefaIa {
   iniciadaEm: string | null
   concluidaEm: string | null
   erro: string | null
-  /** BRIEFING: a campanha criada (quando termina). NOVO_BRIEFING: a campanha que recebe o briefing. */
+  /**
+   * BRIEFING: a campanha criada (quando termina). NOVO_BRIEFING: a campanha que recebe o briefing.
+   * GERACAO: a campanha que recebe a imagem e a legenda da IA externa.
+   */
   campanhaId: number | null
   /** SUGESTOES: o pedido, com o canal já resolvido. */
   pedidoSugestoes: { lojaId: number; canalAlvo: CanalAlvo; categoriaId: number | null } | null

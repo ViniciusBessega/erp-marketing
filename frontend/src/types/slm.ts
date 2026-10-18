@@ -23,6 +23,8 @@ export interface Briefing {
   promptImagem: string
   justificativa: string
   avisoDados: string | null
+  /** Letreiro que a IA externa escreve na imagem; briefings antigos não têm (null) */
+  tituloImagem?: string | null
 }
 
 /** Um envio à IA interna (linha de contexto_slm), sem o JSON enviado */

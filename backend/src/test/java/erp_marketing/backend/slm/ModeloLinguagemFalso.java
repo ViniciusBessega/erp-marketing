@@ -97,7 +97,9 @@ public class ModeloLinguagemFalso implements ModeloLinguagem {
 		briefing.put("formato", pedidoUsuario.path("formato").asString());
 		briefing.put("promptImagem", "Produto sobre mesa de madeira, luz natural");
 		briefing.put("justificativa", "Os dados mostram potencial.");
-		briefing.put("avisoDados", "");
+		briefing.put("tituloImagem", "Novidade que faz diferença");
+		// Imita um modelo pequeno real: sem aviso a dar, escreveu "string vazia" em vez de "" (o sistema limpa)
+		briefing.put("avisoDados", pedido.mensagem().contains("não há aviso para dar") ? "string vazia" : "");
 		return json.writeValueAsString(briefing);
 	}
 

@@ -48,6 +48,9 @@ public final class ValidadorRespostaSlm {
 	private static final Set<String> PALAVRAS_VAZIAS = Set.of("de", "da", "do", "das", "dos", "para", "com", "sem",
 			"em", "no", "na", "por", "e", "o", "a", "os", "as", "um", "uma");
 
+	/** O prompt pede de 2 a 6 palavras; a folga evita recusar (e gastar uma nova tentativa) por uma palavra. */
+	private static final int MAXIMO_PALAVRAS_TITULO = 8;
+
 	private ValidadorRespostaSlm() {
 	}
 
@@ -60,6 +63,11 @@ public final class ValidadorRespostaSlm {
 		obrigatorio(problemas, "objetivo", b.objetivo());
 		obrigatorio(problemas, "tomVoz", b.tomVoz());
 		obrigatorio(problemas, "mensagemPrincipal", b.mensagemPrincipal());
+		obrigatorio(problemas, "tituloImagem", b.tituloImagem());
+		// Letreiro comprido não cabe na imagem e a IA de imagens erra mais as letras
+		if (b.tituloImagem() != null && b.tituloImagem().strip().split("\\s+").length > MAXIMO_PALAVRAS_TITULO) {
+			problemas.add("o tituloImagem deve ser curto, de 2 a 6 palavras");
+		}
 		obrigatorio(problemas, "chamadaParaAcao", b.chamadaParaAcao());
 		obrigatorio(problemas, "promptImagem", b.promptImagem());
 		obrigatorio(problemas, "justificativa", b.justificativa());
@@ -70,7 +78,7 @@ public final class ValidadorRespostaSlm {
 			problemas.add("formato deve ser " + regras.formato());
 		}
 		String textos = String.join("\n", nulosVazios(b.publico(), b.objetivo(), b.tomVoz(), b.mensagemPrincipal(),
-				b.chamadaParaAcao(), b.promptImagem(), b.justificativa()));
+				b.tituloImagem(), b.chamadaParaAcao(), b.promptImagem(), b.justificativa()));
 		termosProibidos(problemas, textos, regras.termosProibidos());
 		idNoTexto(problemas, textos, b.produtoId());
 		// Modelos pequenos às vezes trocam o produto no texto ("headset gamer" numa campanha do adaptador)
@@ -87,8 +95,8 @@ public final class ValidadorRespostaSlm {
 		}
 		// RN12: fora do período da promoção, a campanha não pode citar promoção
 		if (b.produtoId() != null && regras.produtosSemPromocao().contains(b.produtoId())) {
-			String divulgado = String.join("\n", nulosVazios(b.mensagemPrincipal(), b.chamadaParaAcao(),
-					b.promptImagem()));
+			String divulgado = String.join("\n", nulosVazios(b.mensagemPrincipal(), b.tituloImagem(),
+					b.chamadaParaAcao(), b.promptImagem()));
 			if (citaPromocao(divulgado)) {
 				problemas.add("o produto não está em promoção hoje, então não cite promoção, desconto nem cupom");
 			}

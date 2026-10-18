@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Box, Paper, Tab, Tabs, Typography } from '@mui/material'
 import { FILTRO_VAZIO, type FiltroAnalise } from '../../types/analise'
 import { AbaClientes } from './AbaClientes'
+import { AbaProduto } from './AbaProduto'
 import { AbaVendas } from './AbaVendas'
 import { FiltrosAnalise } from './FiltrosAnalise'
 
-type Aba = 'vendas' | 'clientes'
+type Aba = 'vendas' | 'clientes' | 'produto'
 
 /**
  * Tela "Análises" (RF37–RF39). O filtro fica no estado DESTA tela (o componente pai) e desce para as abas
@@ -30,12 +31,15 @@ export function AnalisesPage() {
         <Tabs value={aba} onChange={(_, nova: Aba) => setAba(nova)}>
           <Tab value="vendas" label="O quê e quando" />
           <Tab value="clientes" label="Quem compra" />
+          <Tab value="produto" label="Por produto" />
         </Tabs>
       </Box>
 
       {/* Só a aba visível é desenhada, então só ela busca dados no servidor */}
       <Box sx={{ pt: 1 }}>
-        {aba === 'vendas' ? <AbaVendas filtro={filtro} /> : <AbaClientes filtro={filtro} />}
+        {aba === 'vendas' && <AbaVendas filtro={filtro} />}
+        {aba === 'clientes' && <AbaClientes filtro={filtro} />}
+        {aba === 'produto' && <AbaProduto filtro={filtro} />}
       </Box>
     </Paper>
   )

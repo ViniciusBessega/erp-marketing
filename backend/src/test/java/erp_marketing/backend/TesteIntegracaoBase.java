@@ -22,7 +22,9 @@ import com.jayway.jsonpath.JsonPath;
  * por isso cada teste cria dados com nomes únicos.
  */
 @SpringBootTest(properties = { "app.jwt.secret=segredo-somente-para-testes-com-mais-de-32-caracteres",
-		"app.slm.carga-inicial-automatica=false" })
+		"app.slm.carga-inicial-automatica=false",
+		// A IA externa é a falsa (padrão); as novas tentativas não precisam esperar segundos nos testes
+		"app.ia-externa.provedor=falso", "app.ia-externa.espera-nova-tentativa-ms=10" })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public abstract class TesteIntegracaoBase {

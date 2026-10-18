@@ -22,7 +22,7 @@ class ValidadorRespostaSlmTest {
 	private static BriefingSlm briefing(Long produto, String mensagem, String rede) {
 		return new BriefingSlm(produto, "Mulheres de 25 a 34 anos", "Girar estoque", "Descontraído", mensagem,
 				"Visite a loja na Rua X, 100", rede, "FEED", "Foto do produto em mesa clara", "Vendeu 30 unidades",
-				"");
+				"", "Novidade na vitrine");
 	}
 
 	@Test
@@ -41,6 +41,24 @@ class ValidadorRespostaSlmTest {
 		List<String> problemas = ValidadorRespostaSlm.validar(briefing(1L, " ", "facebook"), REGRAS);
 		assertThat(problemas).anyMatch(p -> p.contains("mensagemPrincipal"));
 		assertThat(problemas).anyMatch(p -> p.contains("redeSocial"));
+	}
+
+	@Test
+	void letreiroVazioOuCompridoEhRecusado() {
+		BriefingSlm b = briefing(1L, "Conheça a novidade", "INSTAGRAM");
+		BriefingSlm semLetreiro = new BriefingSlm(1L, b.publico(), b.objetivo(), b.tomVoz(), b.mensagemPrincipal(),
+				b.chamadaParaAcao(), b.redeSocial(), b.formato(), b.promptImagem(), b.justificativa(), "", " ");
+		BriefingSlm comprido = new BriefingSlm(1L, b.publico(), b.objetivo(), b.tomVoz(), b.mensagemPrincipal(),
+				b.chamadaParaAcao(), b.redeSocial(), b.formato(), b.promptImagem(), b.justificativa(), "",
+				"Venha conhecer agora mesmo a nossa nova coleção de vestidos de verão");
+		BriefingSlm comPromocao = new BriefingSlm(2L, b.publico(), b.objetivo(), b.tomVoz(), b.mensagemPrincipal(),
+				b.chamadaParaAcao(), b.redeSocial(), b.formato(), b.promptImagem(), b.justificativa(), "",
+				"Desconto imperdível");
+
+		assertThat(ValidadorRespostaSlm.validar(semLetreiro, REGRAS)).anyMatch(p -> p.contains("tituloImagem"));
+		assertThat(ValidadorRespostaSlm.validar(comprido, REGRAS)).anyMatch(p -> p.contains("de 2 a 6 palavras"));
+		// RN12 vale também para o letreiro: o produto 2 está sem promoção vigente
+		assertThat(ValidadorRespostaSlm.validar(comPromocao, REGRAS)).anyMatch(p -> p.contains("promoção"));
 	}
 
 	@Test

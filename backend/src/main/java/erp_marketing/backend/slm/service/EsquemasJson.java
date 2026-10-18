@@ -18,6 +18,8 @@ public final class EsquemasJson {
 
 	/** Campo de uma frase (público, objetivo, chamada para ação...). */
 	private static final int FRASE = 250;
+	/** Letreiro da imagem: poucas palavras (o prompt pede até 6). */
+	private static final int TITULO = 80;
 	/** Campo de 2 ou 3 frases (justificativa, prompt da imagem). */
 	private static final int PARAGRAFO = 500;
 	private static final int ITENS_LISTA = 5;
@@ -33,6 +35,7 @@ public final class EsquemasJson {
 		campos.put("objetivo", texto(FRASE));
 		campos.put("tomVoz", texto(FRASE));
 		campos.put("mensagemPrincipal", texto(FRASE));
+		campos.put("tituloImagem", texto(TITULO));
 		campos.put("chamadaParaAcao", texto(FRASE));
 		campos.put("redeSocial", Map.of("type", "string", "enum", List.of("INSTAGRAM", "FACEBOOK")));
 		campos.put("formato", Map.of("type", "string", "enum", List.of("FEED", "STORIES")));

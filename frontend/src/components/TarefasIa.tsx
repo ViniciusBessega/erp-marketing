@@ -34,7 +34,7 @@ function textoAviso(t: TarefaIa) {
 }
 
 /**
- * Ícone na barra de cima com os pedidos à IA interna que rodam em segundo plano. Mostra quantos estão na fila
+ * Ícone na barra de cima com os pedidos à IA (interna e externa) que rodam em segundo plano. Mostra quantos estão na fila
  * ou rodando, lista os últimos ao clicar e avisa (no canto da tela) quando um termina, em qualquer tela.
  */
 export function TarefasIa() {
@@ -76,7 +76,7 @@ export function TarefasIa() {
 
   return (
     <>
-      <Tooltip title="Pedidos à IA interna">
+      <Tooltip title="Pedidos à IA">
         <IconButton color="inherit" onClick={(e) => setAncora(e.currentTarget)} sx={{ mr: 1 }}>
           {/* Badge: a bolinha com o número de pedidos em andamento (some quando é zero) */}
           <Badge badgeContent={ativas} color="warning">

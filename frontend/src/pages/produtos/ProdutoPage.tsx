@@ -8,6 +8,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import {
   Alert,
+  Box,
   Button,
   Chip,
   CircularProgress,
@@ -30,7 +31,10 @@ import { useAuth } from '../../auth/useAuth'
 import { CampoTexto } from '../../components/CampoTexto'
 import { Mensagem, type TextoMensagem } from '../../components/Mensagem'
 import { SeletorCategoria } from '../../components/SeletorCategoria'
+import { chaveFiltro, FILTRO_VAZIO, type FiltroAnalise } from '../../types/analise'
 import type { ProdutoEntrada } from '../../types/catalogo'
+import { FiltrosAnalise } from '../analises/FiltrosAnalise'
+import { HistoricoVendasProduto } from './HistoricoVendasProduto'
 import { ProdutoImagens } from './ProdutoImagens'
 
 const esquema = z
@@ -86,6 +90,8 @@ export function ProdutoPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [mensagem, setMensagem] = useState<TextoMensagem | null>(null)
+  // Filtro do histórico de vendas (período, loja, canal): estado desta tela, passado ao histórico por props
+  const [filtroVendas, setFiltroVendas] = useState<FiltroAnalise>(FILTRO_VAZIO)
 
   const { data: produto, isLoading, error } = useQuery({
     queryKey: ['produto', produtoId],
@@ -298,6 +304,19 @@ export function ProdutoPage() {
               </TableBody>
             </Table>
           )}
+
+          <Divider sx={{ my: 3 }} />
+          <Typography variant="h6" gutterBottom>
+            Vendas por loja e histórico
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Sem período escolhido, mostra os últimos 12 meses.
+          </Typography>
+          <FiltrosAnalise valor={filtroVendas} onChange={setFiltroVendas} />
+          {/* key: ao trocar o filtro, o histórico é recriado e a tabela volta para a primeira página */}
+          <Box sx={{ mt: 2 }}>
+            <HistoricoVendasProduto key={chaveFiltro(filtroVendas)} produtoId={produto.id} filtro={filtroVendas} />
+          </Box>
         </>
       )}
 

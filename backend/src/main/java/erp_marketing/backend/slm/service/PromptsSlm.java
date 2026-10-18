@@ -104,8 +104,8 @@ public final class PromptsSlm {
 				precoPromocionalHoje. Se não tiver, não cite promoção, desconto, cupom nem percentual de desconto.
 				6. promptImagem: até 3 frases descrevendo, em português, a imagem que uma IA de imagens deve \
 				criar a partir da FOTO do produto, que será enviada junto: cenário, luz, composição e as cores da \
-				marca (empresa.coresDaMarca), na proporção %s. Não peça logo nem texto escrito na imagem: o logo \
-				é aplicado depois pelo sistema.
+				marca (empresa.coresDaMarca), na proporção %s. Não peça logo: ele é aplicado depois pelo sistema. \
+				O único texto escrito na imagem será o tituloImagem: não descreva outros textos, preços ou letreiros.
 				7. publico: baseado nos dados de clientes. Os percentuais em vendasIdentificadas dizem quanto do \
 				perfil é confiável: abaixo de 30%%, dê menos peso a gênero e idade e diga isso.
 				8. justificativa: até 2 frases, com números dos dados, explicando o produto, o público e o objetivo.
@@ -114,7 +114,10 @@ public final class PromptsSlm {
 				11. publico, objetivo, tomVoz, mensagemPrincipal e chamadaParaAcao: uma frase curta cada. %s
 				12. %s
 				13. Não deixe espaços para alguém preencher, como [link], [endereço] ou {plataforma}: escreva o \
-				dado real que está nos dados (nome da plataforma, endereço da loja).""".formatted(
+				dado real que está nos dados (nome da plataforma, endereço da loja).
+				14. tituloImagem: o letreiro escrito em destaque na imagem, para chamar a atenção de quem passa \
+				pelo feed e levar à legenda. De 2 a 6 palavras em português, sem emojis, hashtags, preço, nome da \
+				empresa ou nome completo do produto.""".formatted(
 				nomeRede(rede), formato.name().toLowerCase(), proporcao(formato), nomeCanal(canal), regraData,
 				regraProduto, regraCanal(canal), regraTermos(termosProibidos), proporcao(formato),
 				regraAviso(confianca, dataSemHistorico), rede.name(), formato.name(), regraMensagem,
@@ -179,7 +182,7 @@ public final class PromptsSlm {
 			aviso.append("OBRIGATÓRIO: avise que não há vendas da empresa na mesma data do ano anterior e que a "
 					+ "campanha usa só o conhecimento geral de marketing. ");
 		}
-		return aviso.isEmpty() ? "deixe vazio (\"\")." : aviso.toString().strip();
+		return aviso.isEmpty() ? "não há aviso para dar: responda com \"\" (nenhuma palavra)." : aviso.toString().strip();
 	}
 
 	private static String nomeRede(RedeSocialCampanha rede) {

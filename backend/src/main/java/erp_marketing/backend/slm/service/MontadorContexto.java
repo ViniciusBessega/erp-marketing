@@ -162,8 +162,11 @@ public class MontadorContexto {
 				e.termosProibidos().stream().map(TermoProibidoResponse::termo).toList());
 	}
 
-	/** Endereço e horário só para loja física ou mista; plataformas só as ativas, para loja online ou mista. */
-	private static DadosSlm.Loja loja(Loja l) {
+	/**
+	 * Endereço e horário só para loja física ou mista; plataformas só as ativas, para loja online ou mista. Também
+	 * usado no prompt da IA externa, para a chamada para ação da legenda (RN02).
+	 */
+	public static DadosSlm.Loja loja(Loja l) {
 		String endereco = null;
 		if (l.getTipo().temEnderecoFisico()) {
 			endereco = l.getLogradouro() + ", " + l.getNumero()

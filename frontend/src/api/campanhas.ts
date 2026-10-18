@@ -3,6 +3,7 @@ import type {
   CampanhaEntrada,
   CampanhaResumo,
   CanalAlvo,
+  ChamadaApi,
   EdicaoBriefing,
   FormatoCampanha,
   OrigemCampanha,
@@ -14,7 +15,7 @@ import type { Pagina } from '../types/pagina'
 import { api } from './cliente'
 
 /*
- * Os pedidos à IA interna (sugestões, briefing, novo briefing) rodam em segundo plano no servidor: a resposta
+ * Os pedidos à IA (sugestões, briefing, novo briefing e imagem e legenda) rodam em segundo plano no servidor: a resposta
  * vem na hora, com a tarefa, e a tela consulta a tarefa de tempos em tempos (listarTarefasIa / buscarTarefaIa).
  */
 
@@ -62,6 +63,55 @@ export async function regenerarBriefing(
 /** Grava os textos do briefing corrigidos pelo usuário; devolve a campanha atualizada. */
 export async function editarBriefing(id: number, edicao: EdicaoBriefing) {
   const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/briefing`, edicao)
+  return data
+}
+
+// ---------------------------------------------------------------- IA externa (etapa 8)
+
+/** RF52–RF54: pede imagem e legenda à IA externa (ou gera de novo). Roda em segundo plano: devolve a tarefa. */
+export async function gerarConteudo(id: number) {
+  const { data } = await api.post<TarefaIa>(`/campanhas/${id}/geracoes`)
+  return data
+}
+
+/** A imagem de uma versão (já com o logo), como Blob: a rota exige o token, então não dá para usar no <img> direto. */
+export async function buscarImagemGeracao(id: number, geracaoId: number) {
+  const { data } = await api.get<Blob>(`/campanhas/${id}/geracoes/${geracaoId}/imagem`, { responseType: 'blob' })
+  return data
+}
+
+/** Volta para uma versão anterior. */
+export async function selecionarGeracao(id: number, geracaoId: number) {
+  const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/geracoes/${geracaoId}/selecionar`)
+  return data
+}
+
+/** RF54: grava a legenda editada. */
+export async function salvarLegenda(id: number, legenda: string) {
+  const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/legenda`, { legenda })
+  return data
+}
+
+/** RF55: aprova a campanha. */
+export async function aprovarCampanha(id: number) {
+  const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/aprovar`)
+  return data
+}
+
+/** RF56: baixa a imagem aprovada. Cria um link temporário para o Blob e "clica" nele para o navegador salvar. */
+export async function baixarImagemCampanha(id: number) {
+  const { data } = await api.get<Blob>(`/campanhas/${id}/imagem`, { responseType: 'blob' })
+  const url = URL.createObjectURL(data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `campanha-${id}.png`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+/** RF58: as chamadas à IA externa desta campanha. */
+export async function listarChamadasApi(id: number) {
+  const { data } = await api.get<ChamadaApi[]>(`/campanhas/${id}/chamadas-api`)
   return data
 }
 

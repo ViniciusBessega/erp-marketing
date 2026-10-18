@@ -59,6 +59,7 @@ const ROTULOS: Record<string, string> = {
   mensagemPrincipal: 'Mensagem principal',
   chamadaParaAcao: 'Chamada para ação',
   promptImagem: 'Descrição da imagem para a IA externa',
+  tituloImagem: 'Letreiro da imagem',
   avisoDados: 'Aviso sobre os dados',
   sugestoes: 'Sugestões',
   pontosFortes: 'Pontos fortes',

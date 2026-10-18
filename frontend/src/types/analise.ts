@@ -1,6 +1,6 @@
 // Espelho dos DTOs do pacote analise do back-end
 import type { Dayjs } from 'dayjs'
-import type { CanalVenda } from './venda'
+import type { CanalVenda, StatusVenda } from './venda'
 
 /** Filtros das telas de análise, como ficam no estado do React (datas como objetos dayjs). */
 export interface FiltroAnalise {
@@ -110,4 +110,52 @@ export interface Dashboard {
   produtosParados: number
   minimoVendasAnalise: number
   baixaConfianca: boolean
+}
+
+/** Vendas de um produto no período (só concluídas): totais, uma linha por loja e um ponto por mês. */
+export interface VendasProduto {
+  produtoId: number
+  produtoNome: string
+  dataInicio: string
+  dataFim: string
+  resumo: {
+    vendas: number
+    quantidade: number
+    receita: number
+    /** Receita ÷ unidades: o preço médio praticado, já com os descontos */
+    precoMedio: number
+  }
+  lojas: VendasProdutoLoja[]
+  meses: Indicador[]
+}
+
+export interface VendasProdutoLoja {
+  lojaId: number
+  lojaNome: string
+  vendas: number
+  quantidade: number
+  receita: number
+  ultimaVenda: string
+  /** Saldo atual na loja; null se a loja não tem estoque do produto */
+  saldo: number | null
+}
+
+/** Uma linha do histórico: o item da venda, com data, loja, canal e situação da venda. */
+export interface ItemVendido {
+  itemId: number
+  vendaId: number
+  dataHora: string
+  lojaId: number
+  lojaNome: string
+  canal: CanalVenda
+  status: StatusVenda
+  quantidade: number
+  precoUnitario: number
+  desconto: number
+  total: number
+}
+
+/** Texto que identifica o filtro (para usar como "key" de um componente que deve recomeçar quando ele muda). */
+export function chaveFiltro(filtro: FiltroAnalise) {
+  return [filtro.dataInicio?.format('YYYY-MM-DD'), filtro.dataFim?.format('YYYY-MM-DD'), filtro.lojaId, filtro.canal].join('|')
 }

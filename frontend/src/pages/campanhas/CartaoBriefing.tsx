@@ -21,6 +21,7 @@ export function CartaoBriefing({ briefing }: { briefing: Briefing }) {
     <Stack spacing={2}>
       {briefing.avisoDados && <Alert severity="warning">{briefing.avisoDados}</Alert>}
       <Item titulo="Mensagem principal" texto={briefing.mensagemPrincipal} />
+      <Item titulo="Letreiro (escrito em destaque na imagem)" texto={briefing.tituloImagem} />
       <Item titulo="Público" texto={briefing.publico} />
       <Item titulo="Objetivo" texto={briefing.objetivo} />
       <Item titulo="Tom de voz" texto={briefing.tomVoz} />

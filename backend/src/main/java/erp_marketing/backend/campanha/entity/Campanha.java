@@ -27,8 +27,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * Campanha de marketing (RF48–RF50, RF57). Nesta etapa ela nasce como RASCUNHO, com o briefing da SLM;
- * imagem, legenda, aprovação e publicação vêm nas próximas etapas.
+ * Campanha de marketing (RF48–RF50, RF55, RF57). Nasce como RASCUNHO, com o briefing da SLM; vira GERADA com a
+ * imagem e a legenda da IA externa (CampanhaGeracao) e APROVADA pelo Administrador. A publicação é da etapa 9.
  */
 @Entity
 @Table(name = "campanha")
@@ -101,7 +101,7 @@ public class Campanha {
 	@Column(name = "baixa_confianca", nullable = false)
 	private boolean baixaConfianca;
 
-	/** Legenda editada pelo usuário (etapa 8). */
+	/** Legenda editada pelo usuário; na aprovação, guarda o texto aprovado. Nula = vale a da geração selecionada. */
 	@Column(name = "legenda_final", columnDefinition = "text")
 	private String legendaFinal;
 

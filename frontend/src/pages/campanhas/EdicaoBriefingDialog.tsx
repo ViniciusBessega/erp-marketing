@@ -18,6 +18,8 @@ const esquema = z.object({
   objetivo: texto('o objetivo'),
   tomVoz: texto('o tom de voz'),
   promptImagem: texto('a descrição da imagem', 1000),
+  // Opcional: em branco, a imagem sai sem letreiro
+  tituloImagem: z.string().trim().max(80, 'Máximo de 80 caracteres.'),
 })
 
 interface Props {
@@ -48,6 +50,7 @@ export function EdicaoBriefingDialog({ aberto, briefing, salvando, erro, aoFecha
         objetivo: briefing.objetivo,
         tomVoz: briefing.tomVoz,
         promptImagem: briefing.promptImagem,
+        tituloImagem: briefing.tituloImagem ?? '',
       })
     }
   }, [aberto, briefing, reset])
@@ -64,6 +67,12 @@ export function EdicaoBriefingDialog({ aberto, briefing, salvando, erro, aoFecha
           </Typography>
           <Stack spacing={2}>
             <CampoTexto control={control} name="mensagemPrincipal" label="Mensagem principal" multiline minRows={2} />
+            <CampoTexto
+              control={control}
+              name="tituloImagem"
+              label="Letreiro da imagem (opcional)"
+              helperText="Frase curta, de 2 a 6 palavras, escrita em destaque na imagem para chamar a atenção. Deixe em branco para a imagem sair sem texto."
+            />
             <CampoTexto control={control} name="chamadaParaAcao" label="Chamada para ação" multiline />
             <CampoTexto control={control} name="publico" label="Público" multiline />
             <CampoTexto control={control} name="objetivo" label="Objetivo" multiline />
@@ -72,7 +81,7 @@ export function EdicaoBriefingDialog({ aberto, briefing, salvando, erro, aoFecha
               control={control}
               name="promptImagem"
               label="Descrição da imagem (vai para a IA de imagens)"
-              helperText="Descreva cenário, luz e composição. Não peça logo nem texto escrito: o logo é aplicado pelo sistema."
+              helperText="Descreva cenário, luz e composição. Não peça logo (é aplicado pelo sistema) nem outros textos: o único texto da imagem é o letreiro."
               multiline
               minRows={3}
             />

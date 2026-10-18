@@ -27,6 +27,7 @@ import erp_marketing.backend.campanha.dto.CampanhaDetalhe;
 import erp_marketing.backend.campanha.dto.CampanhaRequest;
 import erp_marketing.backend.campanha.dto.CampanhaResumo;
 import erp_marketing.backend.campanha.dto.EdicaoBriefingRequest;
+import erp_marketing.backend.campanha.dto.GeracaoResumo;
 import erp_marketing.backend.campanha.dto.RegenerarBriefingRequest;
 import erp_marketing.backend.campanha.dto.ResultadoRotina;
 import erp_marketing.backend.campanha.dto.SugestoesRequest;
@@ -37,13 +38,16 @@ import erp_marketing.backend.campanha.entity.FormatoCampanha;
 import erp_marketing.backend.campanha.entity.OrigemCampanha;
 import erp_marketing.backend.campanha.entity.RedeSocialCampanha;
 import erp_marketing.backend.campanha.entity.StatusCampanha;
+import erp_marketing.backend.campanha.repository.CampanhaGeracaoRepository;
 import erp_marketing.backend.campanha.repository.CampanhaRepository;
 import erp_marketing.backend.catalogo.entity.Categoria;
 import erp_marketing.backend.catalogo.repository.CategoriaRepository;
+import erp_marketing.backend.catalogo.repository.ProdutoImagemRepository;
 import erp_marketing.backend.catalogo.repository.ProdutoRepository;
 import erp_marketing.backend.comum.erro.NegocioException;
 import erp_marketing.backend.comum.erro.RecursoNaoEncontradoException;
 import erp_marketing.backend.comum.texto.VerificadorTermos;
+import erp_marketing.backend.empresa.repository.EmpresaRepository;
 import erp_marketing.backend.loja.entity.Loja;
 import erp_marketing.backend.loja.repository.LojaRepository;
 import erp_marketing.backend.slm.cliente.FalhaSlmException;
@@ -88,6 +92,9 @@ public class CampanhaService {
 	private final PreparadorBriefing preparador;
 	private final MontadorContexto montador;
 	private final SlmService slmService;
+	private final CampanhaGeracaoRepository geracaoRepository;
+	private final ProdutoImagemRepository produtoImagemRepository;
+	private final EmpresaRepository empresaRepository;
 	private final TransactionTemplate transacao;
 
 	public CampanhaService(CampanhaRepository campanhaRepository, LojaRepository lojaRepository,
@@ -95,7 +102,12 @@ public class CampanhaService {
 			DataComemorativaRepository dataComemorativaRepository, UsuarioRepository usuarioRepository,
 			ContextoSlmRepository contextoRepository, OportunidadeService oportunidadeService,
 			CandidatosCampanha candidatosCampanha, PreparadorBriefing preparador, MontadorContexto montador,
-			SlmService slmService, TransactionTemplate transacao) {
+			SlmService slmService, CampanhaGeracaoRepository geracaoRepository,
+			ProdutoImagemRepository produtoImagemRepository, EmpresaRepository empresaRepository,
+			TransactionTemplate transacao) {
+		this.geracaoRepository = geracaoRepository;
+		this.produtoImagemRepository = produtoImagemRepository;
+		this.empresaRepository = empresaRepository;
 		this.campanhaRepository = campanhaRepository;
 		this.lojaRepository = lojaRepository;
 		this.produtoRepository = produtoRepository;
@@ -247,7 +259,7 @@ public class CampanhaService {
 	public PreparoNovoBriefing prepararNovoBriefing(Long id, RegenerarBriefingRequest pedido, Long usuarioId) {
 		CampanhaRequest original = transacao.execute(status -> {
 			Campanha c = obter(id);
-			verificarRascunho(c);
+			verificarBriefingAlteravel(c);
 			RedeSocialCampanha rede = pedido != null && pedido.redeSocial() != null ? pedido.redeSocial()
 					: c.getRedeSocial();
 			FormatoCampanha formato = pedido != null && pedido.formato() != null ? pedido.formato() : c.getFormato();
@@ -271,7 +283,7 @@ public class CampanhaService {
 		transacao.executeWithoutResult(status -> {
 			Campanha c = obter(novo.campanhaId());
 			// Na fila, o pedido pode ter esperado: a campanha pode ter sido descartada nesse meio-tempo
-			verificarRascunho(c);
+			verificarBriefingAlteravel(c);
 			aplicarBriefing(c, original.redeSocial(), original.formato(), briefing, resultado, preparo);
 		});
 	}
@@ -285,8 +297,8 @@ public class CampanhaService {
 	@Transactional
 	public CampanhaDetalhe editarBriefing(Long id, EdicaoBriefingRequest edicao) {
 		Campanha c = obter(id);
-		if (c.getStatus() != StatusCampanha.RASCUNHO) {
-			throw new NegocioException("Só é possível editar o briefing de uma campanha em rascunho.");
+		if (!briefingAlteravel(c)) {
+			throw new NegocioException("Só é possível editar o briefing de uma campanha em rascunho ou gerada.");
 		}
 		BriefingSlm atual = slmService.ler(c.getBriefing(), BriefingSlm.class);
 		if (atual == null) {
@@ -295,20 +307,21 @@ public class CampanhaService {
 		BriefingSlm editado = new BriefingSlm(atual.produtoId(), edicao.publico().strip(), edicao.objetivo().strip(),
 				edicao.tomVoz().strip(), edicao.mensagemPrincipal().strip(), edicao.chamadaParaAcao().strip(),
 				atual.redeSocial(), atual.formato(), edicao.promptImagem().strip(), atual.justificativa(),
-				atual.avisoDados());
+				atual.avisoDados(), semTextoViraNulo(edicao.tituloImagem()));
 
 		String textos = String.join("\n", editado.publico(), editado.objetivo(), editado.tomVoz(),
-				editado.mensagemPrincipal(), editado.chamadaParaAcao(), editado.promptImagem());
+				editado.mensagemPrincipal(), editado.chamadaParaAcao(), editado.promptImagem(),
+				Objects.toString(editado.tituloImagem(), ""));
 		List<String> proibidos = VerificadorTermos.encontrar(textos, montador.termosProibidos());
 		if (!proibidos.isEmpty()) {
 			throw new NegocioException("O texto usa termos proibidos pela marca: " + String.join(", ", proibidos)
 					+ ". Troque-os antes de salvar.");
 		}
 		String divulgado = String.join("\n", editado.mensagemPrincipal(), editado.chamadaParaAcao(),
-				editado.promptImagem());
+				editado.promptImagem(), Objects.toString(editado.tituloImagem(), ""));
 		if (!c.getProduto().emPromocaoEm(LocalDate.now()) && ValidadorRespostaSlm.citaPromocao(divulgado)) {
-			throw new NegocioException("O produto não está em promoção hoje, então a mensagem, a chamada para ação "
-					+ "e a descrição da imagem não podem citar promoção, desconto nem cupom (RN12).");
+			throw new NegocioException("O produto não está em promoção hoje, então a mensagem, a chamada para ação, "
+					+ "o letreiro e a descrição da imagem não podem citar promoção, desconto nem cupom (RN12).");
 		}
 		c.setBriefing(slmService.json(editado));
 		return detalhar(id);
@@ -328,13 +341,24 @@ public class CampanhaService {
 				&& Objects.equals(briefing.tomVoz(), original.tomVoz())
 				&& Objects.equals(briefing.mensagemPrincipal(), original.mensagemPrincipal())
 				&& Objects.equals(briefing.chamadaParaAcao(), original.chamadaParaAcao())
-				&& Objects.equals(briefing.promptImagem(), original.promptImagem()));
+				&& Objects.equals(briefing.promptImagem(), original.promptImagem())
+				&& Objects.equals(semTextoViraNulo(briefing.tituloImagem()), semTextoViraNulo(original.tituloImagem())));
 	}
 
-	private static void verificarRascunho(Campanha c) {
-		if (c.getStatus() != StatusCampanha.RASCUNHO) {
-			throw new NegocioException("Só é possível gerar de novo o briefing de uma campanha em rascunho.");
+	/** Rascunho ou gerada: depois de ver a imagem, o usuário ainda pode ajustar o briefing e gerar de novo. */
+	private static void verificarBriefingAlteravel(Campanha c) {
+		if (!briefingAlteravel(c)) {
+			throw new NegocioException("Só é possível gerar de novo o briefing de uma campanha em rascunho ou gerada.");
 		}
+	}
+
+	/** Letreiro em branco = sem letreiro: a imagem sai sem texto escrito. */
+	private static String semTextoViraNulo(String texto) {
+		return texto == null || texto.isBlank() ? null : texto.strip();
+	}
+
+	private static boolean briefingAlteravel(Campanha c) {
+		return c.getStatus() == StatusCampanha.RASCUNHO || c.getStatus() == StatusCampanha.GERADA;
 	}
 
 	/** Descarta um rascunho (ou uma campanha gerada, na etapa 8). Aprovadas e publicadas ficam no histórico. */
@@ -379,6 +403,16 @@ public class CampanhaService {
 		Campanha c = campanhaRepository.buscarDetalhe(id)
 				.orElseThrow(() -> new RecursoNaoEncontradoException("Campanha não encontrada."));
 		BriefingSlm briefing = slmService.ler(c.getBriefing(), BriefingSlm.class);
+
+		// Conteúdo da IA externa (etapa 8): a legenda que vale é a editada ou, sem edição, a da versão selecionada
+		List<GeracaoResumo> geracoes = geracaoRepository.listar(id);
+		GeracaoResumo selecionada = geracoes.stream().filter(GeracaoResumo::selecionada).findFirst().orElse(null);
+		String legendaGerada = selecionada == null ? null : selecionada.legendaGerada();
+		String legenda = c.getLegendaFinal() != null ? c.getLegendaFinal() : legendaGerada;
+		boolean legendaEditada = c.getLegendaFinal() != null && !c.getLegendaFinal().equals(legendaGerada);
+		List<String> termosNaLegenda = legenda == null ? List.of()
+				: VerificadorTermos.encontrar(legenda, montador.termosProibidos());
+
 		return new CampanhaDetalhe(c.getId(), c.getCriadaEm(), c.getStatus(), c.getOrigem(), c.getLoja().getId(),
 				c.getLoja().getNome(), c.getLoja().getTipo(), c.getProduto().getId(), c.getProduto().getNome(),
 				c.getCategoria() == null ? null : c.getCategoria().getId(),
@@ -387,7 +421,11 @@ public class CampanhaService {
 				c.getDataComemorativa() == null ? null : c.getDataComemorativa().getNome(), c.getCanalAlvo(),
 				c.getRedeSocial(), c.getFormato(), c.isBaixaConfianca(), c.getCriadaPor().getNome(),
 				briefing, briefingEditado(c, briefing),
-				c.getContextoSlm() == null ? null : ContextoSlmResumo.de(c.getContextoSlm()));
+				c.getContextoSlm() == null ? null : ContextoSlmResumo.de(c.getContextoSlm()), legenda, legendaEditada,
+				termosNaLegenda, GeracaoConteudoService.promocaoForaDoPeriodo(legenda, c.getProduto()), geracoes,
+				c.getAprovadaEm(), c.getAprovadaPor() == null ? null : c.getAprovadaPor().getNome(),
+				produtoImagemRepository.existsByProdutoIdAndPrincipalTrue(c.getProduto().getId()),
+				empresaRepository.temLogo());
 	}
 
 	// ------------------------------------------------------------------ RF44: rotina das datas comemorativas
@@ -459,10 +497,15 @@ public class CampanhaService {
 	/**
 	 * RN15 e RN23: o aviso tem de aparecer. O prompt pede à SLM; se o modelo esquecer, o sistema completa,
 	 * porque o fato (poucas vendas, nenhuma venda na data no ano anterior) é conhecido pelo ERP.
+	 * O contrário também: sem motivo para avisar, o aviso fica vazio, seja o que for que o modelo escreveu
+	 * (um modelo pequeno já devolveu o texto "string vazia" no lugar de "", e a tela mostrou isso como aviso).
 	 */
 	private static BriefingSlm completarAviso(BriefingSlm b, PreparadorBriefing.Preparo preparo) {
 		boolean precisa = preparo.confianca().baixaConfianca() || preparo.dataSemHistorico();
-		if (!precisa || (b.avisoDados() != null && !b.avisoDados().isBlank())) {
+		if (!precisa) {
+			return b.comAviso("");
+		}
+		if (b.avisoDados() != null && !b.avisoDados().isBlank()) {
 			return b;
 		}
 		List<String> avisos = new ArrayList<>();

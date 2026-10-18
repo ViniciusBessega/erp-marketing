@@ -3,13 +3,15 @@ package erp_marketing.backend.campanha.dto;
 import java.time.LocalDateTime;
 
 /**
- * Um pedido à IA interna que roda em segundo plano (sugestões, briefing de campanha nova ou novo briefing).
+ * Um pedido à IA que roda em segundo plano: sugestões, briefing de campanha nova ou novo briefing (IA interna) e
+ * imagem e legenda (IA externa).
  * O usuário faz o pedido, recebe esta tarefa na hora e pode ir fazer outra coisa; a tela consulta a situação
  * de tempos em tempos e avisa quando terminar.
  * <p>
  * É imutável: cada mudança de situação cria uma cópia nova (métodos emAndamento, concluida, comErro).
  *
  * @param campanhaId     a campanha criada (BRIEFING, quando termina) ou a que recebe o novo briefing (NOVO_BRIEFING)
+ *                       ou a imagem e a legenda (GERACAO)
  * @param pedidoSugestoes o pedido de sugestões, com o canal já resolvido (para a tela refazer o formulário)
  * @param sugestoes      o resultado das sugestões, quando terminam
  */
@@ -18,7 +20,7 @@ public record TarefaIa(Long id, Tipo tipo, String descricao, Situacao situacao, 
 		SugestoesRequest pedidoSugestoes, SugestoesResponse sugestoes) {
 
 	public enum Tipo {
-		SUGESTOES, BRIEFING, NOVO_BRIEFING
+		SUGESTOES, BRIEFING, NOVO_BRIEFING, GERACAO
 	}
 
 	public enum Situacao {

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
@@ -36,6 +37,9 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 
 	@Autowired
 	ModeloLinguagemFalso modelo;
+
+	@Autowired
+	JdbcTemplate jdbc;
 
 	String admin;
 	long loja;
@@ -267,6 +271,31 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"instrucoes\": \"%s\"}".formatted("a".repeat(501))))
 				.andExpect(status().isBadRequest());
+	}
+
+	/**
+	 * Sem motivo para avisar (vendas suficientes, sem data comemorativa), o aviso fica vazio mesmo que o modelo
+	 * escreva algo nele: o modelo falso imita o caso real em que veio o texto "string vazia".
+	 */
+	@Test
+	void semMotivoParaAvisarOAvisoFicaVazio() throws Exception {
+		Integer minimo = jdbc.queryForObject("select minimo_vendas_analise from configuracao where id = 1", Integer.class);
+		// Uma venda na loja e mínimo de 1: a análise passa a ser confiável
+		criar(admin, "/api/vendas", """
+				{"lojaId": %d, "canal": "BALCAO", "formaPagamento": "PIX", "dataHora": "%s",
+				 "itens": [{"produtoId": %d, "quantidade": 1, "precoUnitario": 50.00}]}
+				""".formatted(loja, LocalDateTime.now().minusDays(3).withNano(0), produto));
+		jdbc.update("update configuracao set minimo_vendas_analise = 1 where id = 1");
+		try {
+			campanhaGerada(admin, """
+					{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED", "produtoId": %d}
+					""".formatted(loja, produto))
+					.andExpect(jsonPath("$.baixaConfianca").value(false))
+					.andExpect(jsonPath("$.briefing.avisoDados").value(""))
+					.andExpect(jsonPath("$.briefing.tituloImagem").value("Novidade que faz diferença"));
+		} finally {
+			jdbc.update("update configuracao set minimo_vendas_analise = ? where id = 1", minimo);
+		}
 	}
 
 	@Test

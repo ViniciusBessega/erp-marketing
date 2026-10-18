@@ -21,6 +21,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import erp_marketing.backend.iaexterna.FalhaIaExternaException;
 import erp_marketing.backend.slm.cliente.FalhaSlmException;
 
 /**
@@ -46,6 +47,12 @@ public class TratadorGlobalErros extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(FalhaSlmException.class)
 	ProblemDetail slm(FalhaSlmException ex) {
 		return problema(ex.getStatus(), "IA interna", ex.getMessage());
+	}
+
+	/** A IA externa não entregou o conteúdo (chave, cota, tempo esgotado...). */
+	@ExceptionHandler(FalhaIaExternaException.class)
+	ProblemDetail iaExterna(FalhaIaExternaException ex) {
+		return problema(ex.getStatus(), "IA externa", ex.getMessage());
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)

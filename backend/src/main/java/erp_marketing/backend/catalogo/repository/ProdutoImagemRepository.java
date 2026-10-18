@@ -28,6 +28,8 @@ public interface ProdutoImagemRepository extends JpaRepository<ProdutoImagem, Lo
 
 	Optional<ProdutoImagem> findByProdutoIdAndPrincipalTrue(Long produtoId);
 
+	boolean existsByProdutoIdAndPrincipalTrue(Long produtoId);
+
 	/** Id da imagem mais antiga do produto (para promover a principal quando a atual é excluída). */
 	@Query("select min(i.id) from ProdutoImagem i where i.produto.id = :produtoId")
 	Long idMaisAntiga(Long produtoId);
