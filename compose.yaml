@@ -1,38 +1,32 @@
 services:
   db:
     image: postgres:17
+    restart: unless-stopped
     environment:
       POSTGRES_DB: erp
       POSTGRES_USER: erp
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+    # Só no localhost: o banco não fica acessível pela rede (o app usa a rede interna do compose)
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   slm:
     image: ollama/ollama
+    restart: unless-stopped
+    # Só no localhost, como o banco
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama:/root/.ollama
 
-  app:
-    profiles: ["prod"]
-    build: .
-    depends_on: [db, slm]
-    ports:
-      - "8080:8080"
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/erp
-      SPRING_DATASOURCE_USERNAME: erp
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
-      OLLAMA_URL: http://slm:11434
-      IA_EXTERNA_PROVEDOR: ${IA_EXTERNA_PROVEDOR:-falso}
-      IA_EXTERNA_MODELO: ${IA_EXTERNA_MODELO:-gemini-3.1-flash-image-preview}
-      IA_EXTERNA_API_KEY: ${IA_EXTERNA_API_KEY}
-      JWT_SECRET: ${JWT_SECRET}
-
+# O serviço da aplicação (produção) fica em compose.prod.yaml: ver IMPLANTACAO.md
 volumes:
   pgdata:
   ollama:

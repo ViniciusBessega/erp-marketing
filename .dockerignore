@@ -1,0 +1,11 @@
+# Fora do contexto do build: deixa o build rápido e impede que segredos e backups entrem na imagem
+.env
+.git
+.idea
+.claude
+*.dump
+backups/
+**/node_modules
+frontend/dist
+backend/target
+backend/.idea

@@ -41,7 +41,12 @@ erp-marketing/
 │       ├── application.properties
 │       └── db/migration/    # V1__schema_inicial.sql, V2__dados_iniciais.sql, ...
 ├── frontend/                # React + Vite + TS
-├── compose.yaml             # db (porta 5433 no host), slm (11434); app só no profile "prod"
+├── compose.yaml             # db (127.0.0.1:5433), slm (127.0.0.1:11434): dev e produção
+├── compose.prod.yaml        # serviço app (produção), separado porque exige senhas com ":?"
+├── Dockerfile               # multi-stage: front (Node) → jar com o front em static/ (Maven) → JRE
+├── backup.ps1               # backup do banco com pg_dump (backups/, fora do Git)
+├── IMPLANTACAO.md           # instalação, portas, backup e restauração
+├── .dockerignore
 ├── .env                     # DB_PASSWORD, IA_EXTERNA_API_KEY, JWT_SECRET (fora do Git)
 └── CLAUDE.md
 ```
@@ -52,6 +57,7 @@ erp-marketing/
 - Back: `cd backend` e `mvnw spring-boot:run` (ou Run no IntelliJ com *Working directory* = `$MODULE_WORKING_DIR$`). O `spring-boot-docker-compose` sobe `db` e `slm` sozinho, a partir de `../compose.yaml`, e configura o datasource.
 - Front: `cd frontend` e `npm run dev` → `http://localhost:5173`. O Vite faz proxy de `/api` para `http://localhost:8080`.
 - Swagger: `http://localhost:8080/swagger-ui.html`.
+- Produção: `docker compose -f compose.yaml -f compose.prod.yaml up -d --build` → `http://localhost:8080` (detalhes em `IMPLANTACAO.md`). Usa a mesma porta 8080 do dev: pare um antes de subir o outro.
 - O PostgreSQL do container está na porta **5433** do host (a 5432 é de um Postgres instalado no Windows).
 - Modelos no Ollama: `docker compose exec slm ollama list`. Candidatos em teste: `qwen3:4b`, `gemma3:4b`, `llama3.2:3b`.
 
