@@ -1,7 +1,8 @@
 import { Alert, Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { BarChart } from '@mui/x-charts/BarChart'
+import { Variacao } from '../../components/Variacao'
 import type { ComparativoData } from '../../types/calendario'
-import { formatarData, formatarMoeda, formatarNumero, formatarPercentual } from '../../utils/formato'
+import { formatarData, formatarMoeda, formatarNumero } from '../../utils/formato'
 
 /** Quantas categorias entram no gráfico (a tabela mostra todas). */
 const LIMITE_GRAFICO = 8
@@ -90,23 +91,5 @@ export function ComparativoCategorias({ comparativo }: Props) {
         </Table>
       </Box>
     </>
-  )
-}
-
-/** Variação em verde (acima do esperado) ou vermelho (abaixo); nula quando a categoria não vendeu na base. */
-function Variacao({ valor }: { valor: number | null }) {
-  if (valor === null) {
-    return (
-      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-        sem base de comparação
-      </Typography>
-    )
-  }
-  const cor = valor > 0 ? 'success.main' : valor < 0 ? 'error.main' : 'text.primary'
-  return (
-    <Typography variant="body2" sx={{ color: cor, fontWeight: 600 }}>
-      {valor > 0 ? '+' : ''}
-      {formatarPercentual(valor)}
-    </Typography>
   )
 }

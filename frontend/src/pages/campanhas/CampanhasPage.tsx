@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { DataGrid, type GridColDef, type GridPaginationModel } from '@mui/x-data-grid'
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
+import InsightsIcon from '@mui/icons-material/Insights'
 import { listarCampanhas } from '../../api/campanhas'
 import { mensagemDeErro } from '../../api/erros'
 import { SeletorLoja } from '../../components/SeletorLoja'
@@ -19,7 +20,7 @@ import {
 import { formatarDataHora } from '../../utils/formato'
 import { ChipStatusCampanha } from './ChipStatusCampanha'
 
-/** RF57: histórico de campanhas. Nesta etapa elas nascem como rascunho, com o briefing da IA interna. */
+/** RF57: histórico de campanhas, do rascunho com o briefing da IA interna até a publicação. */
 export function CampanhasPage() {
   const navigate = useNavigate()
   const [status, setStatus] = useState<StatusCampanha | ''>('')
@@ -49,6 +50,13 @@ export function CampanhasPage() {
       width: 130,
       sortable: false,
       renderCell: ({ row }) => <ChipStatusCampanha status={row.status} />,
+    },
+    {
+      field: 'publicadaEm',
+      headerName: 'Publicada em',
+      width: 150,
+      sortable: false,
+      valueFormatter: (v: string | null) => formatarDataHora(v),
     },
     { field: 'produtoNome', headerName: 'Produto principal', flex: 1, sortable: false },
     { field: 'lojaNome', headerName: 'Loja', width: 160, sortable: false },
@@ -80,9 +88,14 @@ export function CampanhasPage() {
     <Paper sx={{ p: 3 }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
         <Typography variant="h5">Campanhas</Typography>
-        <Button variant="contained" startIcon={<AddIcon />} component={RouterLink} to="/campanhas/nova">
-          Nova campanha
-        </Button>
+        <Stack direction="row" spacing={1}>
+          <Button variant="outlined" startIcon={<InsightsIcon />} component={RouterLink} to="/campanhas/resultados">
+            Resultados
+          </Button>
+          <Button variant="contained" startIcon={<AddIcon />} component={RouterLink} to="/campanhas/nova">
+            Nova campanha
+          </Button>
+        </Stack>
       </Stack>
       <Typography color="text.secondary" sx={{ mb: 2 }}>
         A IA interna analisa as vendas e prepara o briefing de cada campanha. As campanhas das datas comemorativas

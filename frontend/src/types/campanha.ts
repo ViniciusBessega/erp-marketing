@@ -62,6 +62,7 @@ export interface CampanhaResumo {
   redeSocial: RedeSocialCampanha
   formato: FormatoCampanha
   baixaConfianca: boolean
+  publicadaEm: string | null
 }
 
 export interface CampanhaDetalhe {
@@ -107,6 +108,89 @@ export interface CampanhaDetalhe {
   produtoPrecoPromocional: number | null
   produtoPromocaoInicio: string | null
   produtoPromocaoFim: string | null
+  // ---- publicação e resultado (etapa 9)
+  publicadaEm: string | null
+  /** Publicada: a partir de quando o resultado pode ser medido (publicação + N dias) */
+  fimJanela: string | null
+  /** O resultado medido (RF60); nulo enquanto a janela não acabou ou a medição não rodou */
+  resultado: ResultadoCampanha | null
+}
+
+export type CanalVenda = 'BALCAO' | 'ONLINE'
+
+export const ROTULO_CANAL_VENDA: Record<CanalVenda, string> = {
+  BALCAO: 'Balcão',
+  ONLINE: 'Online',
+}
+
+/** Vendas de um canal antes e depois da publicação */
+export interface VendasCanal {
+  canal: CanalVenda
+  qtdAntes: number
+  qtdDepois: number
+  receitaAntes: number
+  receitaDepois: number
+}
+
+/**
+ * RF60, RN27: vendas do produto principal na loja-alvo nos N dias antes e depois da publicação. Indica associação,
+ * não causalidade: os avisos apontam outros fatores do período.
+ */
+export interface ResultadoCampanha {
+  janelaDias: number
+  inicioAntes: string
+  publicadaEm: string
+  fimDepois: string
+  qtdAntes: number
+  qtdDepois: number
+  receitaAntes: number
+  receitaDepois: number
+  /** Nula quando não houve venda antes (não há base para o percentual) */
+  variacaoQuantidade: number | null
+  variacaoReceita: number | null
+  calculadoEm: string
+  porCanal: VendasCanal[]
+  avisos: string[]
+  /** As vendas do período mudaram desde a medição: medir de novo */
+  desatualizado: boolean
+}
+
+/** RF61: uma campanha publicada no comparativo */
+export interface LinhaComparativo {
+  campanhaId: number
+  publicadaEm: string
+  lojaNome: string
+  produtoId: number
+  produtoNome: string
+  categoriaNome: string
+  redeSocial: RedeSocialCampanha
+  formato: FormatoCampanha
+  canalAlvo: CanalAlvo
+  resultado: ResultadoCampanha
+}
+
+/** Soma das campanhas de um grupo; em rede, formato e canal o nome é o valor do enum */
+export interface GrupoComparativo {
+  nome: string
+  campanhas: number
+  qtdAntes: number
+  qtdDepois: number
+  receitaAntes: number
+  receitaDepois: number
+  variacaoQuantidade: number | null
+  variacaoReceita: number | null
+  campanhasComAviso: number
+}
+
+export interface ComparativoResultados {
+  campanhas: LinhaComparativo[]
+  /** Publicadas ainda sem resultado */
+  aguardando: number
+  porProduto: GrupoComparativo[]
+  porCategoria: GrupoComparativo[]
+  porRede: GrupoComparativo[]
+  porFormato: GrupoComparativo[]
+  porCanal: GrupoComparativo[]
 }
 
 /** Promoção que o Administrador grava no produto a partir da proposta da IA */

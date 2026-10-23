@@ -6,6 +6,7 @@ import { CalendarioPage } from './pages/calendario/CalendarioPage'
 import { CampanhaPage } from './pages/campanhas/CampanhaPage'
 import { CampanhasPage } from './pages/campanhas/CampanhasPage'
 import { NovaCampanhaPage } from './pages/campanhas/NovaCampanhaPage'
+import { ResultadosPage } from './pages/campanhas/ResultadosPage'
 import { CategoriasPage } from './pages/CategoriasPage'
 import { ClientePage } from './pages/clientes/ClientePage'
 import { ClientesPage } from './pages/clientes/ClientesPage'
@@ -69,6 +70,7 @@ export default function App() {
             {/* Campanhas e IA: só o Administrador gera campanhas (RN14) */}
             <Route path="/campanhas" element={<CampanhasPage />} />
             <Route path="/campanhas/nova" element={<NovaCampanhaPage />} />
+            <Route path="/campanhas/resultados" element={<ResultadosPage />} />
             <Route path="/campanhas/:id" element={<CampanhaPage />} />
             <Route path="/ia" element={<InteligenciaArtificialPage />} />
             <Route path="/ia/comparacoes/:id" element={<ComparacaoPage />} />

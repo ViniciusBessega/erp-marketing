@@ -34,6 +34,7 @@ import erp_marketing.backend.campanha.dto.EdicaoBriefingRequest;
 import erp_marketing.backend.campanha.dto.GeracaoResumo;
 import erp_marketing.backend.campanha.dto.PromocaoRequest;
 import erp_marketing.backend.campanha.dto.RegenerarBriefingRequest;
+import erp_marketing.backend.campanha.dto.ResultadoCampanhaResponse;
 import erp_marketing.backend.campanha.dto.ResultadoRotina;
 import erp_marketing.backend.campanha.dto.SugestoesRequest;
 import erp_marketing.backend.campanha.dto.SugestoesResponse;
@@ -45,6 +46,7 @@ import erp_marketing.backend.campanha.entity.RedeSocialCampanha;
 import erp_marketing.backend.campanha.entity.StatusCampanha;
 import erp_marketing.backend.campanha.repository.CampanhaGeracaoRepository;
 import erp_marketing.backend.campanha.repository.CampanhaRepository;
+import erp_marketing.backend.campanha.repository.ResultadoCampanhaRepository;
 import erp_marketing.backend.catalogo.entity.Categoria;
 import erp_marketing.backend.catalogo.entity.Produto;
 import erp_marketing.backend.catalogo.repository.CategoriaRepository;
@@ -53,6 +55,7 @@ import erp_marketing.backend.catalogo.repository.ProdutoRepository;
 import erp_marketing.backend.comum.erro.NegocioException;
 import erp_marketing.backend.comum.erro.RecursoNaoEncontradoException;
 import erp_marketing.backend.comum.texto.VerificadorTermos;
+import erp_marketing.backend.configuracao.service.ConfiguracaoService;
 import erp_marketing.backend.empresa.repository.EmpresaRepository;
 import erp_marketing.backend.loja.entity.Loja;
 import erp_marketing.backend.loja.repository.LojaRepository;
@@ -103,6 +106,9 @@ public class CampanhaService {
 	private final ProdutoImagemRepository produtoImagemRepository;
 	private final EmpresaRepository empresaRepository;
 	private final TransactionTemplate transacao;
+	private final ResultadoCampanhaRepository resultadoRepository;
+	private final MedidorResultado medidor;
+	private final ConfiguracaoService configuracaoService;
 
 	public CampanhaService(CampanhaRepository campanhaRepository, LojaRepository lojaRepository,
 			ProdutoRepository produtoRepository, CategoriaRepository categoriaRepository,
@@ -111,7 +117,11 @@ public class CampanhaService {
 			CandidatosCampanha candidatosCampanha, PreparadorBriefing preparador, MontadorContexto montador,
 			SlmService slmService, CampanhaGeracaoRepository geracaoRepository,
 			ProdutoImagemRepository produtoImagemRepository, EmpresaRepository empresaRepository,
-			TransactionTemplate transacao) {
+			TransactionTemplate transacao, ResultadoCampanhaRepository resultadoRepository, MedidorResultado medidor,
+			ConfiguracaoService configuracaoService) {
+		this.resultadoRepository = resultadoRepository;
+		this.medidor = medidor;
+		this.configuracaoService = configuracaoService;
 		this.geracaoRepository = geracaoRepository;
 		this.produtoImagemRepository = produtoImagemRepository;
 		this.empresaRepository = empresaRepository;
@@ -473,6 +483,16 @@ public class CampanhaService {
 		List<String> termosNaLegenda = legenda == null ? List.of()
 				: VerificadorTermos.encontrar(legenda, montador.termosProibidos());
 
+		// Etapa 9: publicada, o resultado sai depois de N dias (o N gravado na medição ou o da configuração)
+		ResultadoCampanhaResponse resultado = null;
+		LocalDateTime fimJanela = null;
+		if (c.getPublicadaEm() != null) {
+			resultado = resultadoRepository.findById(id).map(medidor::resposta).orElse(null);
+			int dias = resultado != null ? resultado.janelaDias()
+					: configuracaoService.obter().getJanelaResultadoDias();
+			fimJanela = c.getPublicadaEm().plusDays(dias);
+		}
+
 		return new CampanhaDetalhe(c.getId(), c.getCriadaEm(), c.getStatus(), c.getOrigem(), c.getLoja().getId(),
 				c.getLoja().getNome(), c.getLoja().getTipo(), c.getProduto().getId(), c.getProduto().getNome(),
 				c.getCategoria() == null ? null : c.getCategoria().getId(),
@@ -486,7 +506,8 @@ public class CampanhaService {
 				c.getAprovadaEm(), c.getAprovadaPor() == null ? null : c.getAprovadaPor().getNome(),
 				produtoImagemRepository.existsByProdutoIdAndPrincipalTrue(c.getProduto().getId()),
 				empresaRepository.temLogo(), c.getProduto().getPreco(), c.getProduto().getPrecoPromocional(),
-				c.getProduto().getPromocaoInicio(), c.getProduto().getPromocaoFim());
+				c.getProduto().getPromocaoInicio(), c.getProduto().getPromocaoFim(), c.getPublicadaEm(), fimJanela,
+				resultado);
 	}
 
 	// ------------------------------------------------------------------ RF44: rotina das datas comemorativas

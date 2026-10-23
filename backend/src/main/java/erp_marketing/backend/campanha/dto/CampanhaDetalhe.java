@@ -29,6 +29,9 @@ import erp_marketing.backend.slm.dto.ContextoSlmResumo;
  * @param empresaTemLogo         há logo para sobrepor na imagem (RF11)
  * @param produtoPreco           preço normal do produto (para calcular e conferir a promoção)
  * @param produtoPrecoPromocional promoção gravada hoje no produto (vigente, agendada ou vencida); nulos se não há
+ * @param publicadaEm            quando a campanha foi publicada (RF59)
+ * @param fimJanela              publicada: a partir de quando o resultado pode ser medido (publicação + N dias)
+ * @param resultado              o resultado medido (RF60); nulo enquanto não houver
  */
 public record CampanhaDetalhe(Long id, LocalDateTime criadaEm, StatusCampanha status, OrigemCampanha origem,
 		Long lojaId, String lojaNome, TipoLoja lojaTipo, Long produtoId, String produtoNome, Long categoriaId,
@@ -38,5 +41,6 @@ public record CampanhaDetalhe(Long id, LocalDateTime criadaEm, StatusCampanha st
 		boolean legendaEditada, List<String> termosNaLegenda, boolean promocaoForaDoPeriodo,
 		List<GeracaoResumo> geracoes, LocalDateTime aprovadaEm, String aprovadaPorNome, boolean produtoTemImagem,
 		boolean empresaTemLogo, BigDecimal produtoPreco, BigDecimal produtoPrecoPromocional,
-		LocalDate produtoPromocaoInicio, LocalDate produtoPromocaoFim) {
+		LocalDate produtoPromocaoInicio, LocalDate produtoPromocaoFim, LocalDateTime publicadaEm,
+		LocalDateTime fimJanela, ResultadoCampanhaResponse resultado) {
 }

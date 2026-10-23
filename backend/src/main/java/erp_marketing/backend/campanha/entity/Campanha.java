@@ -28,7 +28,8 @@ import lombok.Setter;
 
 /**
  * Campanha de marketing (RF48–RF50, RF55, RF57). Nasce como RASCUNHO, com o briefing da SLM; vira GERADA com a
- * imagem e a legenda da IA externa (CampanhaGeracao) e APROVADA pelo Administrador. A publicação é da etapa 9.
+ * imagem e a legenda da IA externa (CampanhaGeracao), APROVADA pelo Administrador e PUBLICADA quando ele registra
+ * a publicação manual na rede social (RF59); o resultado medido fica em ResultadoCampanha (RF60).
  */
 @Entity
 @Table(name = "campanha")

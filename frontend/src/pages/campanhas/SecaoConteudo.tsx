@@ -6,6 +6,7 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import ListAltIcon from '@mui/icons-material/ListAlt'
+import PublishIcon from '@mui/icons-material/Publish'
 import TuneIcon from '@mui/icons-material/Tune'
 import { aprovarCampanha, gerarConteudo, salvarLegenda, selecionarGeracao } from '../../api/campanhas'
 import { mensagemDeErro } from '../../api/erros'
@@ -18,6 +19,7 @@ import { AjusteLogoDialog } from './AjusteLogoDialog'
 import { ChamadasApiDialog } from './ChamadasApiDialog'
 import { HistoricoGeracoes } from './HistoricoGeracoes'
 import { ImagemGeracao } from './ImagemGeracao'
+import { PublicacaoDialog } from './PublicacaoDialog'
 import { PublicacaoManual } from './PublicacaoManual'
 
 const LIMITE_LEGENDA = 2200
@@ -38,6 +40,7 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
   const [confirmandoAprovacao, setConfirmandoAprovacao] = useState(false)
   const [chamadasAbertas, setChamadasAbertas] = useState(false)
   const [ajustandoLogo, setAjustandoLogo] = useState(false)
+  const [publicando, setPublicando] = useState(false)
 
   // A geração roda em segundo plano, como o briefing: a tela acompanha pela lista de pedidos à IA
   const { data: tarefas = [] } = useTarefasIa()
@@ -209,11 +212,22 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
       {aprovada && campanha.legenda && (
         <>
           <Alert severity="success" sx={{ mb: 2 }}>
-            Aprovada por {campanha.aprovadaPorNome} em {formatarDataHora(campanha.aprovadaEm)}. Baixe a imagem, copie a
-            legenda e publique manualmente na rede social.
+            Aprovada por {campanha.aprovadaPorNome} em {formatarDataHora(campanha.aprovadaEm)}.
+            {campanha.status === 'APROVADA' &&
+              ' Baixe a imagem, copie a legenda, publique manualmente na rede social e depois registre aqui a publicação.'}
           </Alert>
           <PublicacaoManual campanhaId={id} legenda={campanha.legenda} temImagem={selecionada?.imagemMime != null} />
+          {/* RF59: o botão só aparece enquanto a campanha está aprovada e ainda não publicada */}
+          {campanha.status === 'APROVADA' && (
+            <Button variant="contained" startIcon={<PublishIcon />} onClick={() => setPublicando(true)} sx={{ mt: 2 }}>
+              Registrar publicação
+            </Button>
+          )}
         </>
+      )}
+      {/* Montado só enquanto aberto: ao abrir de novo, o campo volta a "agora" */}
+      {publicando && (
+        <PublicacaoDialog campanha={campanha} aoFechar={() => setPublicando(false)} aoAtualizar={aoAtualizar} />
       )}
 
       {/* Todas as versões */}

@@ -300,7 +300,7 @@ public class MontadorContexto {
 
 	/**
 	 * RF51: as últimas campanhas aprovadas ou publicadas, com a legenda que a IA gerou, a legenda que o usuário
-	 * editou e o resultado medido (RF60), quando já existirem. Até a etapa 8 a lista vem vazia.
+	 * editou e o resultado medido (RF60), quando já existir.
 	 */
 	private List<Exemplo> exemplos() {
 		String sql = """

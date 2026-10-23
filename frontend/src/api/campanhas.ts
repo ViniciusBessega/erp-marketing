@@ -4,6 +4,7 @@ import type {
   CampanhaResumo,
   CanalAlvo,
   ChamadaApi,
+  ComparativoResultados,
   EdicaoBriefing,
   FormatoCampanha,
   OrigemCampanha,
@@ -127,6 +128,30 @@ export async function listarChamadasApi(id: number) {
 /** Grava no produto a promoção revisada pelo Administrador (preço e período); devolve a campanha atualizada. */
 export async function aplicarPromocao(id: number, promocao: PromocaoEntrada) {
   const { data } = await api.post<CampanhaDetalhe>(`/campanhas/${id}/promocao`, promocao)
+  return data
+}
+
+/** RF59: registra a publicação (data e hora no formato "2026-10-20T19:30:00"; sem data = agora). */
+export async function publicarCampanha(id: number, publicadaEm?: string) {
+  const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/publicar`, { publicadaEm })
+  return data
+}
+
+/** RF60: mede (ou mede de novo) o resultado, se a janela já acabou. */
+export async function medirResultado(id: number) {
+  const { data } = await api.post<CampanhaDetalhe>(`/campanhas/${id}/resultado`)
+  return data
+}
+
+export interface FiltroResultados {
+  lojaId?: number
+  dataInicio?: string
+  dataFim?: string
+}
+
+/** RF61: comparativo das campanhas publicadas. */
+export async function buscarComparativoResultados(filtro: FiltroResultados) {
+  const { data } = await api.get<ComparativoResultados>('/campanhas/resultados', { params: filtro })
   return data
 }
 

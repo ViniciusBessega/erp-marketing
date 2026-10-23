@@ -42,11 +42,13 @@ import { EdicaoBriefingDialog } from './EdicaoBriefingDialog'
 import { PropostaPromocao } from './PropostaPromocao'
 import { ChipStatusCampanha } from './ChipStatusCampanha'
 import { SecaoConteudo } from './SecaoConteudo'
+import { SecaoResultado } from './SecaoResultado'
 import { AlertaContexto } from './SugestoesSlm'
 
 /**
  * Detalhe da campanha: briefing da IA interna, o que foi enviado a ela, gerar de novo e descartar; depois, a imagem
- * e a legenda da IA externa, a revisão e a aprovação (SecaoConteudo).
+ * e a legenda da IA externa, a revisão e a aprovação (SecaoConteudo); por fim, a publicação e o resultado
+ * (SecaoResultado).
  */
 export function CampanhaPage() {
   // useParams lê o ":id" da rota /campanhas/:id
@@ -69,6 +71,7 @@ export function CampanhaPage() {
   function atualizado(nova: typeof campanha) {
     queryClient.setQueryData(['campanha', id], nova)
     queryClient.invalidateQueries({ queryKey: ['campanhas'] })
+    queryClient.invalidateQueries({ queryKey: ['resultados-campanhas'] })
   }
 
   // O novo briefing roda em segundo plano: a tela acompanha pela lista de pedidos à IA (a mesma do ícone no
@@ -267,6 +270,7 @@ export function CampanhaPage() {
       )}
 
       <SecaoConteudo campanha={campanha} aoAtualizar={atualizado} />
+      <SecaoResultado campanha={campanha} aoAtualizar={atualizado} />
 
       {campanha.briefing && (
         <EdicaoBriefingDialog
