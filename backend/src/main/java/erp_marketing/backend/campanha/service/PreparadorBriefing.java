@@ -1,7 +1,9 @@
 package erp_marketing.backend.campanha.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -91,7 +93,20 @@ public class PreparadorBriefing {
 		/** Envio de briefing para o SlmService. */
 		public SlmService.Envio envio(Long usuarioId) {
 			return new SlmService.Envio(FinalidadeContexto.BRIEFING, mensagem,
-					EsquemasJson.briefing(), periodoInicio, periodoFim, usuarioId, false);
+					EsquemasJson.briefing(pedido.pedePromocao()), periodoInicio, periodoFim, usuarioId, false);
+		}
+
+		/**
+		 * Com a proposta de promoção pedida, o ERP calcula o preço e as datas a partir do percentual e dos dias
+		 * que a SLM escolheu. Sem o pedido, descarta qualquer proposta que o modelo tenha mandado por conta própria.
+		 */
+		public BriefingSlm completarPromocao(BriefingSlm b, LocalDate hoje) {
+			if (!pedido.pedePromocao() || b.promocao() == null) {
+				return b.comPromocao(null);
+			}
+			BigDecimal preco = candidatos.stream().filter(c -> c.id().equals(b.produtoId())).map(Candidato::preco)
+					.findFirst().orElseThrow();
+			return b.comPromocao(b.promocao().calculada(preco, hoje));
 		}
 
 	}
@@ -133,12 +148,16 @@ public class PreparadorBriefing {
 						.orElse(null);
 		String mensagem = PromptsSlm.briefing(pedido.canalAlvo(), pedido.redeSocial(), pedido.formato(),
 				pedido.produtoId(), nomeEscolhido, confianca, semHistorico,
-				oportunidade == null ? null : oportunidade.ocorrencia().nome(), termos, slmService.json(dados));
+				oportunidade == null ? null : oportunidade.ocorrencia().nome(), termos, pedido.pedePromocao(),
+				slmService.json(dados));
+		// RN12: sem promoção = nem valendo hoje nem agendada; a agendada pode ser anunciada, com a data de início
+		Map<Long, LocalDate> agendadas = candidatos.stream().filter(c -> c.promocaoAgendada() != null)
+				.collect(Collectors.toMap(Candidato::id, c -> c.promocaoAgendada().inicio()));
 		RegrasBriefing regras = new RegrasBriefing(ids(candidatos),
-				candidatos.stream().filter(c -> c.precoPromocionalHoje() == null).map(Candidato::id)
-						.collect(Collectors.toSet()),
+				candidatos.stream().filter(c -> c.precoPromocionalHoje() == null && c.promocaoAgendada() == null)
+						.map(Candidato::id).collect(Collectors.toSet()),
 				candidatos.stream().collect(Collectors.toMap(Candidato::id, Candidato::nome)),
-				pedido.redeSocial().name(), pedido.formato().name(), termos);
+				pedido.redeSocial().name(), pedido.formato().name(), termos, agendadas, pedido.pedePromocao());
 		return new Preparo(pedido, loja, mensagem, regras, candidatos, confianca, semHistorico,
 				dados.vendas().periodoInicio(), dados.vendas().periodoFim());
 	}

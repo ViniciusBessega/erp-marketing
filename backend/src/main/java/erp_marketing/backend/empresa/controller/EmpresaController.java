@@ -23,6 +23,7 @@ import erp_marketing.backend.empresa.dto.IdentidadeVisualRequest;
 import erp_marketing.backend.empresa.dto.TermoProibidoRequest;
 import erp_marketing.backend.empresa.dto.TermoProibidoResponse;
 import erp_marketing.backend.empresa.service.EmpresaService;
+import erp_marketing.backend.empresa.entity.VarianteLogo;
 import erp_marketing.backend.empresa.service.EmpresaService.Logo;
 import jakarta.validation.Valid;
 
@@ -77,25 +78,48 @@ public class EmpresaController {
 	/** Devolve os bytes do logo com o Content-Type real da imagem. */
 	@GetMapping("/logo")
 	public ResponseEntity<byte[]> obterLogo() {
-		Logo logo = empresaService.obterLogo();
-		return ResponseEntity.ok()
-				.contentType(MediaType.parseMediaType(logo.mime()))
-				.cacheControl(CacheControl.noCache())
-				.body(logo.bytes());
+		return bytes(empresaService.obterLogo(VarianteLogo.PRINCIPAL));
 	}
 
 	@PutMapping(path = "/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@PreAuthorize("hasRole('ADMINISTRADOR')")
 	public ResponseEntity<Void> salvarLogo(@RequestParam("arquivo") MultipartFile arquivo) {
-		empresaService.salvarLogo(arquivo);
+		empresaService.salvarLogo(arquivo, VarianteLogo.PRINCIPAL);
 		return ResponseEntity.noContent().build();
 	}
 
 	@DeleteMapping("/logo")
 	@PreAuthorize("hasRole('ADMINISTRADOR')")
 	public ResponseEntity<Void> removerLogo() {
-		empresaService.removerLogo();
+		empresaService.removerLogo(VarianteLogo.PRINCIPAL);
 		return ResponseEntity.noContent().build();
+	}
+
+	/** Logo alternativo: o mesmo logo em outra cor, para trocar na imagem da campanha quando o principal some. */
+	@GetMapping("/logo-alternativo")
+	public ResponseEntity<byte[]> obterLogoAlternativo() {
+		return bytes(empresaService.obterLogo(VarianteLogo.ALTERNATIVO));
+	}
+
+	@PutMapping(path = "/logo-alternativo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@PreAuthorize("hasRole('ADMINISTRADOR')")
+	public ResponseEntity<Void> salvarLogoAlternativo(@RequestParam("arquivo") MultipartFile arquivo) {
+		empresaService.salvarLogo(arquivo, VarianteLogo.ALTERNATIVO);
+		return ResponseEntity.noContent().build();
+	}
+
+	@DeleteMapping("/logo-alternativo")
+	@PreAuthorize("hasRole('ADMINISTRADOR')")
+	public ResponseEntity<Void> removerLogoAlternativo() {
+		empresaService.removerLogo(VarianteLogo.ALTERNATIVO);
+		return ResponseEntity.noContent().build();
+	}
+
+	private static ResponseEntity<byte[]> bytes(Logo logo) {
+		return ResponseEntity.ok()
+				.contentType(MediaType.parseMediaType(logo.mime()))
+				.cacheControl(CacheControl.noCache())
+				.body(logo.bytes());
 	}
 
 }

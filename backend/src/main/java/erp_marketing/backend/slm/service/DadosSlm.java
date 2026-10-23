@@ -90,9 +90,16 @@ public final class DadosSlm {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record Candidato(Long id, String nome, String categoria, String descricao, BigDecimal preco,
-			BigDecimal precoPromocionalHoje, LocalDate promocaoAte, int saldo, long unidadesVendidas90Dias,
+			BigDecimal precoPromocionalHoje, LocalDate promocaoAte, PromocaoAgendada promocaoAgendada, int saldo,
+			long unidadesVendidas90Dias,
 			Long diasSemVenda, @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean parado,
 			@JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean temFoto) {
+	}
+
+	/**
+	 * Promoção já gravada no produto que ainda não começou (RN12): a campanha pode anunciá-la, sempre com as datas.
+	 */
+	public record PromocaoAgendada(BigDecimal precoPromocional, LocalDate inicio, LocalDate fim) {
 	}
 
 	/** RF45 — a data comemorativa e como as categorias venderam nela no ano anterior. */

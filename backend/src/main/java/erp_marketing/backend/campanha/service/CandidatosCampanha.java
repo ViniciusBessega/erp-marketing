@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import erp_marketing.backend.configuracao.service.ConfiguracaoService;
 import erp_marketing.backend.slm.service.DadosSlm.Candidato;
+import erp_marketing.backend.slm.service.DadosSlm.PromocaoAgendada;
 
 /**
  * Produtos que podem entrar numa campanha da loja: ativos e com saldo nela (RN19) e, se a campanha foi pedida
@@ -95,15 +96,19 @@ public class CandidatosCampanha {
 			Timestamp referencia = rs.getTimestamp("referencia");
 			Long diasSemVenda = referencia == null ? null
 					: Duration.between(referencia.toLocalDateTime(), agora).toDays();
-			// RN12: o preço promocional só vai para a SLM se a promoção vale hoje
+			// RN12: o preço promocional vai para a SLM se a promoção vale hoje ou se já está agendada (aí a
+			// campanha só pode anunciá-la com as datas); promoção vencida não vai
 			BigDecimal promocional = rs.getBigDecimal("preco_promocional");
 			Date inicio = rs.getDate("promocao_inicio");
 			Date fim = rs.getDate("promocao_fim");
 			boolean emPromocao = promocional != null && !hoje.isBefore(inicio.toLocalDate())
 					&& !hoje.isAfter(fim.toLocalDate());
+			boolean agendada = promocional != null && hoje.isBefore(inicio.toLocalDate());
 			return new Candidato(rs.getLong("id"), rs.getString("nome"), rs.getString("categoria"),
 					resumir(rs.getString("descricao")), rs.getBigDecimal("preco"), emPromocao ? promocional : null,
-					emPromocao ? fim.toLocalDate() : null, rs.getInt("saldo"), rs.getLong("unidades_90"),
+					emPromocao ? fim.toLocalDate() : null,
+					agendada ? new PromocaoAgendada(promocional, inicio.toLocalDate(), fim.toLocalDate()) : null,
+					rs.getInt("saldo"), rs.getLong("unidades_90"),
 					diasSemVenda, diasSemVenda != null && diasSemVenda >= diasParado, rs.getBoolean("tem_foto"));
 		});
 

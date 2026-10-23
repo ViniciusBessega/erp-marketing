@@ -20,16 +20,23 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * @param avisoDados        baixa confiança (RN15) ou falta de histórico da data (RN23); vazio se não houver
  * @param tituloImagem      frase curta de impacto que a IA externa escreve na imagem (o "letreiro" do post).
  *                          Briefings anteriores a este campo não o têm (nulo): a imagem sai sem letreiro.
+ * @param promocao          proposta de promoção, só quando o Administrador pediu (nula nos outros casos)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record BriefingSlm(Long produtoId, String publico, String objetivo, String tomVoz, String mensagemPrincipal,
 		String chamadaParaAcao, String redeSocial, String formato, String promptImagem, String justificativa,
-		String avisoDados, String tituloImagem) {
+		String avisoDados, String tituloImagem, PropostaPromocao promocao) {
 
 	/** Cópia com outro aviso (o sistema completa ou limpa o aviso, RN15 e RN23). */
 	public BriefingSlm comAviso(String aviso) {
 		return new BriefingSlm(produtoId, publico, objetivo, tomVoz, mensagemPrincipal, chamadaParaAcao, redeSocial,
-				formato, promptImagem, justificativa, aviso, tituloImagem);
+				formato, promptImagem, justificativa, aviso, tituloImagem, promocao);
+	}
+
+	/** Cópia com outra proposta de promoção (o ERP calcula preço e datas; o Administrador aplica). */
+	public BriefingSlm comPromocao(PropostaPromocao nova) {
+		return new BriefingSlm(produtoId, publico, objetivo, tomVoz, mensagemPrincipal, chamadaParaAcao, redeSocial,
+				formato, promptImagem, justificativa, avisoDados, tituloImagem, nova);
 	}
 
 }

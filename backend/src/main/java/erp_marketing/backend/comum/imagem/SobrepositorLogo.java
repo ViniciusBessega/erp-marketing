@@ -23,7 +23,7 @@ import erp_marketing.backend.configuracao.entity.PosicaoLogo;
 @Component
 public class SobrepositorLogo {
 
-	/** O logo cabe num quadrado de 20% do lado menor da imagem. */
+	/** Tamanho padrão: o logo cabe num quadrado de 20% do lado menor da imagem. */
 	static final double TAMANHO_RELATIVO = 0.20;
 	/** Distância do logo até as bordas: 4% do lado menor. */
 	static final double MARGEM_RELATIVA = 0.04;
@@ -32,6 +32,13 @@ public class SobrepositorLogo {
 	 * @param logo nulo = empresa sem logo cadastrado: a imagem volta igual (só convertida para PNG)
 	 */
 	public byte[] aplicar(byte[] imagem, byte[] logo, PosicaoLogo posicao) {
+		return aplicar(imagem, logo, posicao, TAMANHO_RELATIVO);
+	}
+
+	/**
+	 * @param tamanhoRelativo lado do quadrado em que o logo cabe, em fração do lado menor da imagem (0,20 = 20%)
+	 */
+	public byte[] aplicar(byte[] imagem, byte[] logo, PosicaoLogo posicao, double tamanhoRelativo) {
 		BufferedImage base = ler(imagem);
 		// ARGB: a imagem final aceita a transparência do logo nas bordas
 		BufferedImage resultado = new BufferedImage(base.getWidth(), base.getHeight(), BufferedImage.TYPE_INT_ARGB);
@@ -42,7 +49,7 @@ public class SobrepositorLogo {
 			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 			g.drawImage(base, 0, 0, null);
 			if (logo != null) {
-				desenharLogo(g, ler(logo), base.getWidth(), base.getHeight(), posicao);
+				desenharLogo(g, ler(logo), base.getWidth(), base.getHeight(), posicao, tamanhoRelativo);
 			}
 		} finally {
 			g.dispose();
@@ -50,10 +57,11 @@ public class SobrepositorLogo {
 		return png(resultado);
 	}
 
-	private static void desenharLogo(Graphics2D g, BufferedImage logo, int largura, int altura, PosicaoLogo posicao) {
+	private static void desenharLogo(Graphics2D g, BufferedImage logo, int largura, int altura, PosicaoLogo posicao,
+			double tamanhoRelativo) {
 		int ladoMenor = Math.min(largura, altura);
-		double limite = ladoMenor * TAMANHO_RELATIVO;
-		// Mantém a proporção do logo: um logo largo fica com 20% de largura, um alto com 20% de altura
+		double limite = ladoMenor * tamanhoRelativo;
+		// Mantém a proporção do logo: com 20%, um logo largo fica com 20% de largura e um alto com 20% de altura
 		double escala = Math.min(limite / logo.getWidth(), limite / logo.getHeight());
 		int w = Math.max(1, (int) Math.round(logo.getWidth() * escala));
 		int h = Math.max(1, (int) Math.round(logo.getHeight() * escala));

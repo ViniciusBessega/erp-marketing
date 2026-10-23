@@ -16,6 +16,8 @@ export const esquemaPedido = z
     escolha: z.enum(['IA', 'PRODUTO', 'CATEGORIA']),
     produto: z.custom<ProdutoResumo | null>(),
     categoriaId: z.number().optional(),
+    // Opcional: só a tela "Nova campanha" mostra esta caixa (a comparação de modelos não usa)
+    comPromocao: z.boolean().optional(),
   })
   // superRefine: validação que depende de mais de um campo
   .superRefine((d, ctx) => {
@@ -35,6 +37,7 @@ export const PEDIDO_INICIAL: Partial<DadosPedido> = {
   formato: 'FEED',
   escolha: 'IA',
   produto: null,
+  comPromocao: false,
 }
 
 /** Converte o formulário no JSON que o back espera. */
@@ -48,5 +51,6 @@ export function paraEntrada(d: DadosPedido, dataComemorativaId?: number, origem?
     categoriaId: d.escolha === 'CATEGORIA' ? d.categoriaId : undefined,
     dataComemorativaId,
     origem,
+    comPromocao: d.comPromocao ?? false,
   }
 }

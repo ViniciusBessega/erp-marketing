@@ -10,6 +10,7 @@ import java.util.Locale;
 import erp_marketing.backend.campanha.entity.CanalAlvo;
 import erp_marketing.backend.campanha.entity.FormatoCampanha;
 import erp_marketing.backend.campanha.entity.RedeSocialCampanha;
+import erp_marketing.backend.comum.imagem.EtiquetaPromocao;
 import erp_marketing.backend.configuracao.entity.PosicaoLogo;
 import erp_marketing.backend.empresa.entity.TomVoz;
 import erp_marketing.backend.slm.dto.BriefingSlm;
@@ -35,15 +36,27 @@ public final class PromptIaExterna {
 	 * Tudo o que o prompt usa.
 	 *
 	 * @param cores               cores da marca, ex.: "PRIMARIA #1E88E5"
-	 * @param precoPromocional    preenchido só se a promoção vale hoje (RN12)
-	 * @param promocaoFim         último dia da promoção vigente
+	 * @param precoPromocional    preenchido se a promoção vale hoje ou se já está agendada (RN12)
+	 * @param promocaoFim         último dia da promoção
 	 * @param comImagem           o produto tem foto principal; sem ela, pede só a legenda (RN11)
+	 * @param inicioAgendada      primeiro dia da promoção que ainda não começou; nulo se ela já vale hoje
 	 */
 	public record Dados(String empresaNome, String slogan, TomVoz tomVoz, String tomVozDescricao, List<String> cores,
 			String produtoNome, String produtoDescricao, BigDecimal preco, BigDecimal precoPromocional,
 			LocalDate promocaoFim, CanalAlvo canal, DadosSlm.Loja loja, RedeSocialCampanha rede,
 			FormatoCampanha formato, PosicaoLogo posicaoLogo, List<String> termosProibidos, BriefingSlm briefing,
-			boolean comImagem) {
+			boolean comImagem, LocalDate inicioAgendada) {
+
+		/** Sem promoção agendada. */
+		public Dados(String empresaNome, String slogan, TomVoz tomVoz, String tomVozDescricao, List<String> cores,
+				String produtoNome, String produtoDescricao, BigDecimal preco, BigDecimal precoPromocional,
+				LocalDate promocaoFim, CanalAlvo canal, DadosSlm.Loja loja, RedeSocialCampanha rede,
+				FormatoCampanha formato, PosicaoLogo posicaoLogo, List<String> termosProibidos, BriefingSlm briefing,
+				boolean comImagem) {
+			this(empresaNome, slogan, tomVoz, tomVozDescricao, cores, produtoNome, produtoDescricao, preco,
+					precoPromocional, promocaoFim, canal, loja, rede, formato, posicaoLogo, termosProibidos, briefing,
+					comImagem, null);
+		}
 	}
 
 	/** RN30: feed 1:1 e stories 9:16. */
@@ -80,14 +93,27 @@ public final class PromptIaExterna {
 				p.append("- Escreva na imagem, em destaque, exatamente este letreiro em português: \"").append(titulo)
 						.append("\". Copie as letras e os acentos exatamente, sem trocar, acrescentar ou traduzir "
 								+ "palavras.\n");
-				p.append("- O letreiro deve chamar a atenção, como nos posts de anúncio: letras grandes, modernas e "
-						+ "legíveis, com bom contraste com o fundo, sem cobrir o produto e longe do ")
-						.append(canto(d.posicaoLogo())).append(".\n");
+				// Direção de arte: sem isso a IA costuma só "colar" o texto solto sobre a cena
+				p.append("- O letreiro é uma peça gráfica de anúncio, não um texto solto sobre a foto: tipografia "
+						+ "display bem grossa, com a palavra mais forte em destaque (maior ou em outra cor), dentro de "
+						+ "uma faixa, etiqueta ou caixa com as cores da marca, com contorno ou sombra que o separe do "
+						+ "fundo. Pode ter um detalhe gráfico simples (sublinhado, brilho, seta, recorte inclinado) "
+						+ "que combine com o tom do post. Composição de post profissional de Instagram.\n");
+				p.append("- Coloque o letreiro no terço de cima da imagem, legível no celular, sem cobrir o produto "
+						+ "e longe do ").append(canto(d.posicaoLogo())).append(".\n");
 				p.append("- Fora esse letreiro, não escreva nenhum outro texto: nada de preços, números, slogans, "
 						+ "hashtags ou marca d'água.\n");
 			}
 			p.append("- Não desenhe logotipo. Deixe o ").append(canto(d.posicaoLogo()))
 					.append(" livre, sem nada importante, porque o logo da empresa será aplicado ali depois.\n");
+			if (d.precoPromocional() != null) {
+				// A etiqueta de oferta é desenhada pelo sistema (preço e datas exatos, RN12)
+				p.append("- O produto está em oferta: o sistema vai colar uma etiqueta de preço no ")
+						.append(canto(EtiquetaPromocao.canto(d.posicaoLogo())))
+						.append(". Deixe esse canto livre, com o produto fora dele, e não escreva preço, percentual, "
+								+ "\"oferta\" nem \"promoção\" na imagem. O clima da cena pode lembrar uma oferta "
+								+ "imperdível (energia, destaque, cores vibrantes).\n");
+			}
 			p.append("- Proporção ").append(proporcao(d.formato())).append(".\n\n");
 		} else {
 			p.append("O produto não tem foto cadastrada: NÃO gere imagem, escreva só a legenda.\n\n");
@@ -106,7 +132,14 @@ public final class PromptIaExterna {
 			p.append(" — ").append(d.produtoDescricao());
 		}
 		p.append('\n');
-		if (d.precoPromocional() != null) {
+		if (d.precoPromocional() != null && d.inicioAgendada() != null) {
+			// RN12, promoção agendada: pode ser anunciada antes de começar, sempre com as datas
+			p.append("- Promoção agendada, de ").append(DATA.format(d.inicioAgendada())).append(" a ")
+					.append(DATA.format(d.promocaoFim())).append(": de ").append(reais(d.preco())).append(" por ")
+					.append(reais(d.precoPromocional())).append(". Ela ainda não começou: ao anunciar a promoção, "
+							+ "diga sempre a data de início e a de fim. Até lá o preço é ")
+					.append(reais(d.preco())).append(".\n");
+		} else if (d.precoPromocional() != null) {
 			p.append("- Em promoção até ").append(DATA.format(d.promocaoFim())).append(": de ")
 					.append(reais(d.preco())).append(" por ").append(reais(d.precoPromocional())).append(".\n");
 		} else {

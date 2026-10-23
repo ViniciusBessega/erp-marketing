@@ -23,6 +23,7 @@ import erp_marketing.backend.campanha.dto.CampanhaDetalhe;
 import erp_marketing.backend.campanha.dto.CampanhaRequest;
 import erp_marketing.backend.campanha.dto.CampanhaResumo;
 import erp_marketing.backend.campanha.dto.EdicaoBriefingRequest;
+import erp_marketing.backend.campanha.dto.PromocaoRequest;
 import erp_marketing.backend.campanha.dto.RegenerarBriefingRequest;
 import erp_marketing.backend.campanha.dto.ResultadoRotina;
 import erp_marketing.backend.campanha.dto.SugestoesRequest;
@@ -104,6 +105,15 @@ public class CampanhaController {
 	@PatchMapping("/{id}/briefing")
 	public CampanhaDetalhe editarBriefing(@PathVariable Long id, @Valid @RequestBody EdicaoBriefingRequest request) {
 		return campanhaService.editarBriefing(id, request);
+	}
+
+	/**
+	 * Grava no produto a promoção revisada pelo Administrador (preço e período). Ela passa a valer nas vendas do
+	 * período e na geração de imagem e legenda; substitui a promoção que o produto tinha.
+	 */
+	@PostMapping("/{id}/promocao")
+	public CampanhaDetalhe aplicarPromocao(@PathVariable Long id, @Valid @RequestBody PromocaoRequest request) {
+		return campanhaService.aplicarPromocao(id, request);
 	}
 
 	/** Pedidos à IA feitos desde que o sistema ligou (os últimos 50), do mais novo para o mais antigo. */

@@ -1,5 +1,7 @@
 package erp_marketing.backend.campanha.dto;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -25,6 +27,8 @@ import erp_marketing.backend.slm.dto.ContextoSlmResumo;
  * @param geracoes               as versões geradas, da mais nova para a mais antiga, sem os bytes (RNF09)
  * @param produtoTemImagem       o produto tem imagem principal; sem ela a IA gera só a legenda (RN11)
  * @param empresaTemLogo         há logo para sobrepor na imagem (RF11)
+ * @param produtoPreco           preço normal do produto (para calcular e conferir a promoção)
+ * @param produtoPrecoPromocional promoção gravada hoje no produto (vigente, agendada ou vencida); nulos se não há
  */
 public record CampanhaDetalhe(Long id, LocalDateTime criadaEm, StatusCampanha status, OrigemCampanha origem,
 		Long lojaId, String lojaNome, TipoLoja lojaTipo, Long produtoId, String produtoNome, Long categoriaId,
@@ -33,5 +37,6 @@ public record CampanhaDetalhe(Long id, LocalDateTime criadaEm, StatusCampanha st
 		BriefingSlm briefing, boolean briefingEditado, ContextoSlmResumo envio, String legenda,
 		boolean legendaEditada, List<String> termosNaLegenda, boolean promocaoForaDoPeriodo,
 		List<GeracaoResumo> geracoes, LocalDateTime aprovadaEm, String aprovadaPorNome, boolean produtoTemImagem,
-		boolean empresaTemLogo) {
+		boolean empresaTemLogo, BigDecimal produtoPreco, BigDecimal produtoPrecoPromocional,
+		LocalDate produtoPromocaoInicio, LocalDate produtoPromocaoFim) {
 }

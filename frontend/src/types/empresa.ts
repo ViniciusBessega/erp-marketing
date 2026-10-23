@@ -53,6 +53,8 @@ export interface Empresa {
   tomVoz: TomVoz | null
   tomVozDescricao: string | null
   possuiLogo: boolean
+  /** Tem o logo em outra cor (para trocar na imagem da campanha) */
+  possuiLogoAlternativo: boolean
   redesSociais: RedeSocialEmpresa[]
   cores: CorMarca[]
   termosProibidos: TermoProibido[]

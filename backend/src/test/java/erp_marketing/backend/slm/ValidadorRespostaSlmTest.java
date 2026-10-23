@@ -2,6 +2,8 @@ package erp_marketing.backend.slm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -9,6 +11,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import erp_marketing.backend.slm.dto.BriefingSlm;
+import erp_marketing.backend.slm.dto.PropostaPromocao;
 import erp_marketing.backend.slm.dto.SugestoesSlm;
 import erp_marketing.backend.slm.service.ValidadorRespostaSlm;
 import erp_marketing.backend.slm.service.ValidadorRespostaSlm.RegrasBriefing;
@@ -22,7 +25,7 @@ class ValidadorRespostaSlmTest {
 	private static BriefingSlm briefing(Long produto, String mensagem, String rede) {
 		return new BriefingSlm(produto, "Mulheres de 25 a 34 anos", "Girar estoque", "Descontraído", mensagem,
 				"Visite a loja na Rua X, 100", rede, "FEED", "Foto do produto em mesa clara", "Vendeu 30 unidades",
-				"", "Novidade na vitrine");
+				"", "Novidade na vitrine", null);
 	}
 
 	@Test
@@ -47,13 +50,13 @@ class ValidadorRespostaSlmTest {
 	void letreiroVazioOuCompridoEhRecusado() {
 		BriefingSlm b = briefing(1L, "Conheça a novidade", "INSTAGRAM");
 		BriefingSlm semLetreiro = new BriefingSlm(1L, b.publico(), b.objetivo(), b.tomVoz(), b.mensagemPrincipal(),
-				b.chamadaParaAcao(), b.redeSocial(), b.formato(), b.promptImagem(), b.justificativa(), "", " ");
+				b.chamadaParaAcao(), b.redeSocial(), b.formato(), b.promptImagem(), b.justificativa(), "", " ", null);
 		BriefingSlm comprido = new BriefingSlm(1L, b.publico(), b.objetivo(), b.tomVoz(), b.mensagemPrincipal(),
 				b.chamadaParaAcao(), b.redeSocial(), b.formato(), b.promptImagem(), b.justificativa(), "",
-				"Venha conhecer agora mesmo a nossa nova coleção de vestidos de verão");
+				"Venha conhecer agora mesmo a nossa nova coleção de vestidos de verão", null);
 		BriefingSlm comPromocao = new BriefingSlm(2L, b.publico(), b.objetivo(), b.tomVoz(), b.mensagemPrincipal(),
 				b.chamadaParaAcao(), b.redeSocial(), b.formato(), b.promptImagem(), b.justificativa(), "",
-				"Desconto imperdível");
+				"Desconto imperdível", null);
 
 		assertThat(ValidadorRespostaSlm.validar(semLetreiro, REGRAS)).anyMatch(p -> p.contains("tituloImagem"));
 		assertThat(ValidadorRespostaSlm.validar(comprido, REGRAS)).anyMatch(p -> p.contains("de 2 a 6 palavras"));
@@ -101,6 +104,72 @@ class ValidadorRespostaSlmTest {
 	}
 
 	@Test
+	void promocaoAgendadaSoPodeSerCitadaComADataDeInicio() {
+		// RN12 com a exceção: o produto 2 tem promoção agendada para 01/11
+		RegrasBriefing regras = new RegrasBriefing(Set.of(1L, 2L), Set.of(1L), Map.of(), "INSTAGRAM", "FEED",
+				List.of(), Map.of(2L, LocalDate.of(2026, 11, 1)), false);
+		assertThat(ValidadorRespostaSlm.validar(briefing(2L, "Desconto imperdível chegando!", "INSTAGRAM"), regras))
+				.anyMatch(p -> p.contains("só começa em 01/11/2026"));
+		for (String mensagem : List.of("Desconto a partir de 01/11!", "Promoção de 1/11 a 15/11",
+				"Promoção em 01/11/2026")) {
+			assertThat(ValidadorRespostaSlm.validar(briefing(2L, mensagem, "INSTAGRAM"), regras)).as(mensagem)
+					.isEmpty();
+		}
+		// "11/11" não é a data de início; e o produto 1 continua sem promoção nenhuma
+		assertThat(ValidadorRespostaSlm.validar(briefing(2L, "Desconto em 11/11", "INSTAGRAM"), regras)).isNotEmpty();
+		assertThat(ValidadorRespostaSlm.validar(briefing(1L, "Desconto a partir de 01/11", "INSTAGRAM"), regras))
+				.anyMatch(p -> p.contains("não está em promoção"));
+	}
+
+	@Test
+	void propostaDePromocaoPedidaPrecisaVirCompletaEDentroDosLimites() {
+		RegrasBriefing regras = new RegrasBriefing(Set.of(1L, 2L), Set.of(2L), Map.of(), "INSTAGRAM", "FEED",
+				List.of(), Map.of(), true);
+		BriefingSlm b = briefing(1L, "Conheça a novidade", "INSTAGRAM");
+		assertThat(ValidadorRespostaSlm.validar(b, regras)).contains("o campo promocao veio vazio");
+		PropostaPromocao boa = new PropostaPromocao(true, "Parado há 90 dias.", "Uma semana de desconto.", 15, 3, 7,
+				null, null, null, null);
+		assertThat(ValidadorRespostaSlm.validar(b.comPromocao(boa), regras)).isEmpty();
+		PropostaPromocao exagerada = new PropostaPromocao(true, "Parado.", " ", 70, -1, 0, null, null, null, null);
+		assertThat(ValidadorRespostaSlm.validar(b.comPromocao(exagerada), regras))
+				.anyMatch(p -> p.contains("comoFazer"))
+				.anyMatch(p -> p.contains("percentualDesconto"))
+				.anyMatch(p -> p.contains("inicioEmDias"))
+				.anyMatch(p -> p.contains("duracaoDias"));
+		// Caso real: a IA escreveu uma data que não batia com a calculada pelo ERP; preço no texto também não
+		for (String comoFazer : List.of("Desconto de 15% com início em 15/10/2026.", "Vender por R$ 1.104,92.")) {
+			PropostaPromocao comData = new PropostaPromocao(true, "Parado há 90 dias.", comoFazer, 15, 15, 14, null,
+					null, null, null);
+			assertThat(ValidadorRespostaSlm.validar(b.comPromocao(comData), regras)).as(comoFazer)
+					.anyMatch(p -> p.contains("não escreva datas nem preços"));
+		}
+		// Sem o pedido, a proposta não é exigida
+		assertThat(ValidadorRespostaSlm.validar(b, REGRAS)).isEmpty();
+	}
+
+	@Test
+	void erpCalculaPrecoEDatasDaProposta() {
+		// 15% de 89,90 = 76,415 → 76,42; começa em 3 dias e dura 7 (o último dia conta)
+		PropostaPromocao calculada = new PropostaPromocao(true, "m", "c", 15, 3, 7, null, null, null, null)
+				.calculada(new BigDecimal("89.90"), LocalDate.of(2026, 10, 22));
+		assertThat(calculada.precoSugerido()).isEqualByComparingTo("76.42");
+		assertThat(calculada.inicioSugerido()).isEqualTo(LocalDate.of(2026, 10, 25));
+		assertThat(calculada.fimSugerido()).isEqualTo(LocalDate.of(2026, 10, 31));
+	}
+
+	@Test
+	void sugestaoComPromocaoPedidaPrecisaDizerSeValeEPorQue() {
+		SugestoesSlm.Sugestao sem = new SugestoesSlm.Sugestao(1L, "Adultos", "Vender", "Dados", null, null);
+		SugestoesSlm.Sugestao com = new SugestoesSlm.Sugestao(1L, "Adultos", "Vender", "Dados", false,
+				"Vende bem sem desconto: 30 unidades em 90 dias.");
+		assertThat(ValidadorRespostaSlm.validar(new SugestoesSlm(List.of(sem)), Set.of(1L), List.of(), true))
+				.anyMatch(p -> p.contains("promocaoRecomendada"))
+				.anyMatch(p -> p.contains("motivoPromocao"));
+		assertThat(ValidadorRespostaSlm.validar(new SugestoesSlm(List.of(com)), Set.of(1L), List.of(), true))
+				.isEmpty();
+	}
+
+	@Test
 	void mensagemQueNaoFalaDoProdutoEhRecusada() {
 		RegrasBriefing regras = new RegrasBriefing(Set.of(59L), Set.of(), Map.of(59L, "Adaptador USB-C para HDMI"),
 				"INSTAGRAM", "FEED", List.of());
@@ -141,15 +210,15 @@ class ValidadorRespostaSlmTest {
 		assertThat(ValidadorRespostaSlm.validar(briefing(59L, "Já são 59 vendas e 590 clientes felizes", "INSTAGRAM"),
 				regras)).isEmpty();
 		// Nas sugestões também
-		SugestoesSlm.Sugestao comId = new SugestoesSlm.Sugestao(1L, "Adultos", "Vender o produto 1", "Dados");
+		SugestoesSlm.Sugestao comId = new SugestoesSlm.Sugestao(1L, "Adultos", "Vender o produto 1", "Dados", null, null);
 		assertThat(ValidadorRespostaSlm.validar(new SugestoesSlm(List.of(comId)), Set.of(1L), List.of()))
 				.anyMatch(p -> p.contains("id 1"));
 	}
 
 	@Test
 	void sugestoesRepetidasOuForaDosCandidatosSaoRecusadas() {
-		SugestoesSlm.Sugestao boa = new SugestoesSlm.Sugestao(1L, "Adultos", "Vender", "Dados");
-		SugestoesSlm.Sugestao fora = new SugestoesSlm.Sugestao(7L, "Adultos", "Vender", "Dados");
+		SugestoesSlm.Sugestao boa = new SugestoesSlm.Sugestao(1L, "Adultos", "Vender", "Dados", null, null);
+		SugestoesSlm.Sugestao fora = new SugestoesSlm.Sugestao(7L, "Adultos", "Vender", "Dados", null, null);
 		assertThat(ValidadorRespostaSlm.validar(new SugestoesSlm(List.of(boa)), Set.of(1L), List.of())).isEmpty();
 		assertThat(ValidadorRespostaSlm.validar(new SugestoesSlm(List.of(boa, boa)), Set.of(1L), List.of()))
 				.anyMatch(p -> p.contains("mais de uma vez"));

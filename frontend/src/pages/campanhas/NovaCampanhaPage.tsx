@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Alert, Button, Divider, Paper, Stack, Typography } from '@mui/material'
+import { Alert, Button, Checkbox, Divider, FormControlLabel, Paper, Stack, Typography } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import LightbulbIcon from '@mui/icons-material/Lightbulb'
@@ -63,7 +63,12 @@ export function NovaCampanhaPage() {
   const sugerir = useMutation({
     mutationFn: () => {
       const d = getValues()
-      return pedirSugestoes(d.lojaId, d.canalAlvo, d.escolha === 'CATEGORIA' ? d.categoriaId : undefined)
+      return pedirSugestoes(
+        d.lojaId,
+        d.canalAlvo,
+        d.escolha === 'CATEGORIA' ? d.categoriaId : undefined,
+        d.comPromocao ?? false,
+      )
     },
     onSuccess: pedidoEnviado,
   })
@@ -105,6 +110,8 @@ export function NovaCampanhaPage() {
       shouldValidate: true,
     })
     setProdutoSugerido(s.produtoId)
+    // Se a análise de promoção foi pedida, a caixa já vem marcada quando a IA recomendou (dá para desmarcar)
+    if (s.promocaoRecomendada != null) setValue('comPromocao', s.promocaoRecomendada)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -135,6 +142,29 @@ export function NovaCampanhaPage() {
 
       <form onSubmit={handleSubmit((d) => gerar.mutate(d))}>
         <CamposPedido control={control} setValue={setValue} desabilitado={enviando} />
+        {/* Controller liga um componente do MUI ao React Hook Form: field.value é o valor no formulário e
+            field.onChange avisa o formulário quando o usuário clica */}
+        <Controller
+          control={control}
+          name="comPromocao"
+          render={({ field }) => (
+            <FormControlLabel
+              sx={{ mt: 2, display: 'flex' }}
+              control={
+                <Checkbox
+                  checked={field.value ?? false}
+                  onChange={(e) => field.onChange(e.target.checked)}
+                  disabled={enviando}
+                />
+              }
+              label="Quero uma proposta de promoção para impulsionar as vendas"
+            />
+          )}
+        />
+        <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+          A IA diz se vale fazer promoção, por quê, como fazer, o desconto e as datas. Você revisa e decide se aplica
+          no produto. A resposta demora um pouco mais.
+        </Typography>
         <Stack direction="row" spacing={2} sx={{ mt: 3 }}>
           <Button variant="outlined" startIcon={<LightbulbIcon />} onClick={pedirSugestoesDaIa} disabled={enviando}>
             Pedir sugestões à IA

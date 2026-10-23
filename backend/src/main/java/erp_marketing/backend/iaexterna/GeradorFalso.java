@@ -6,6 +6,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -151,23 +152,35 @@ public class GeradorFalso implements GeradorConteudoExterno {
 	}
 
 	/**
-	 * Letreiro centralizado no alto, numa faixa escura para dar contraste. A fonte começa grande e diminui até o
-	 * texto caber em 85% da largura.
+	 * Letreiro no alto, como peça gráfica (imitando o que o prompt pede à IA de verdade): caixa escura arredondada
+	 * e levemente inclinada, texto branco em caixa alta e uma faixa de destaque embaixo. A fonte começa grande e
+	 * diminui até o texto caber em 80% da largura.
 	 */
 	private static void desenharLetreiro(Graphics2D g, String letreiro, int largura, int altura) {
+		String texto = letreiro.toUpperCase();
 		int tamanho = 96;
 		g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, tamanho));
-		while (tamanho > 32 && g.getFontMetrics().stringWidth(letreiro) > largura * 0.85) {
+		while (tamanho > 32 && g.getFontMetrics().stringWidth(texto) > largura * 0.8) {
 			tamanho -= 4;
 			g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, tamanho));
 		}
 		FontMetrics medidas = g.getFontMetrics();
-		int topoFaixa = altura / 10;
-		int alturaFaixa = medidas.getHeight() + 40;
-		g.setColor(new Color(0, 0, 0, 150));
-		g.fillRect(0, topoFaixa, largura, alturaFaixa);
+		int w = medidas.stringWidth(texto) + 80;
+		int h = medidas.getHeight() + 40;
+		int x = (largura - w) / 2;
+		int y = altura / 10;
+
+		AffineTransform original = g.getTransform();
+		g.rotate(Math.toRadians(-3), x + w / 2.0, y + h / 2.0);
+		g.setColor(new Color(0, 0, 0, 90)); // sombra
+		g.fillRoundRect(x + 10, y + 12, w, h, 30, 30);
+		g.setColor(new Color(0x212121));
+		g.fillRoundRect(x, y, w, h, 30, 30);
+		g.setColor(new Color(0xFFD60A)); // faixa de destaque
+		g.fillRoundRect(x + 40, y + h - 14, w - 80, 10, 10, 10);
 		g.setColor(Color.WHITE);
-		g.drawString(letreiro, (largura - medidas.stringWidth(letreiro)) / 2, topoFaixa + 20 + medidas.getAscent());
+		g.drawString(texto, x + 40, y + 16 + medidas.getAscent());
+		g.setTransform(original);
 	}
 
 	/** A primeira cor #RRGGBB do prompt (a primária da marca); sem cor, cinza. */

@@ -4,6 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import erp_marketing.backend.slm.dto.PropostaPromocao;
+
 /**
  * JSON Schema de cada resposta da SLM. Vai no campo "format" do Ollama (saída estruturada): o modelo só consegue
  * gerar texto que siga o esquema. Mesmo assim a resposta é validada, porque o esquema não garante o conteúdo
@@ -27,8 +29,11 @@ public final class EsquemasJson {
 	private EsquemasJson() {
 	}
 
-	/** RF49 — formato do record BriefingSlm. */
-	public static Map<String, Object> briefing() {
+	/**
+	 * RF49 — formato do record BriefingSlm. Com comPromocao, o briefing traz também a proposta de promoção
+	 * (record PropostaPromocao, só os campos que a SLM preenche; preço e datas o ERP calcula).
+	 */
+	public static Map<String, Object> briefing(boolean comPromocao) {
 		Map<String, Object> campos = new LinkedHashMap<>();
 		campos.put("produtoId", inteiro());
 		campos.put("publico", texto(FRASE));
@@ -42,16 +47,34 @@ public final class EsquemasJson {
 		campos.put("promptImagem", texto(PARAGRAFO));
 		campos.put("justificativa", texto(PARAGRAFO));
 		campos.put("avisoDados", texto(FRASE));
+		if (comPromocao) {
+			Map<String, Object> promocao = new LinkedHashMap<>();
+			promocao.put("recomendada", Map.of("type", "boolean"));
+			promocao.put("motivo", texto(PARAGRAFO));
+			promocao.put("comoFazer", texto(PARAGRAFO));
+			promocao.put("percentualDesconto", inteiro(PropostaPromocao.PERCENTUAL_MINIMO,
+					PropostaPromocao.PERCENTUAL_MAXIMO));
+			promocao.put("inicioEmDias", inteiro(0, PropostaPromocao.MAXIMO_DIAS));
+			promocao.put("duracaoDias", inteiro(1, PropostaPromocao.MAXIMO_DIAS));
+			campos.put("promocao", objeto(promocao));
+		}
 		return objeto(campos);
 	}
 
-	/** RF48 — formato do record SugestoesSlm: de 1 a 3 sugestões. */
-	public static Map<String, Object> sugestoes() {
+	/**
+	 * RF48 — formato do record SugestoesSlm: de 1 a 3 sugestões. Com comPromocao, cada sugestão diz se vale fazer
+	 * promoção do produto e por quê.
+	 */
+	public static Map<String, Object> sugestoes(boolean comPromocao) {
 		Map<String, Object> sugestao = new LinkedHashMap<>();
 		sugestao.put("produtoId", inteiro());
 		sugestao.put("publico", texto(FRASE));
 		sugestao.put("objetivo", texto(FRASE));
 		sugestao.put("justificativa", texto(PARAGRAFO));
+		if (comPromocao) {
+			sugestao.put("promocaoRecomendada", Map.of("type", "boolean"));
+			sugestao.put("motivoPromocao", texto(FRASE));
+		}
 		Map<String, Object> lista = Map.of("type", "array", "minItems", 1, "maxItems", 3, "items", objeto(sugestao));
 		return objeto(Map.of("sugestoes", lista));
 	}
@@ -82,6 +105,10 @@ public final class EsquemasJson {
 
 	private static Map<String, Object> inteiro() {
 		return Map.of("type", "integer");
+	}
+
+	private static Map<String, Object> inteiro(int minimo, int maximo) {
+		return Map.of("type", "integer", "minimum", minimo, "maximum", maximo);
 	}
 
 	private static Map<String, Object> listaDeTextos() {

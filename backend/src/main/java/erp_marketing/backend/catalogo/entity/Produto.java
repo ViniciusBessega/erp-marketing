@@ -73,4 +73,12 @@ public class Produto {
 				&& !data.isAfter(promocaoFim);
 	}
 
+	/**
+	 * RN12, promoção agendada: o início da promoção que ainda não começou na data, ou nulo se não houver.
+	 * A campanha pode anunciá-la antes, sempre com a data de início.
+	 */
+	public LocalDate inicioPromocaoAgendadaEm(LocalDate data) {
+		return precoPromocional != null && data.isBefore(promocaoInicio) ? promocaoInicio : null;
+	}
+
 }

@@ -26,18 +26,25 @@ export async function removerTermoProibido(id: number) {
   await api.delete(`/empresa/termos-proibidos/${id}`)
 }
 
+/** Qual logo: o principal ou o alternativo (o mesmo logo em outra cor). */
+export type VarianteLogo = 'PRINCIPAL' | 'ALTERNATIVO'
+
+function caminhoLogo(variante: VarianteLogo) {
+  return variante === 'ALTERNATIVO' ? '/empresa/logo-alternativo' : '/empresa/logo'
+}
+
 /** O logo precisa do token, então não dá para usar a URL direto num <img>: baixamos como Blob. */
-export async function buscarLogo() {
-  const { data } = await api.get<Blob>('/empresa/logo', { responseType: 'blob' })
+export async function buscarLogo(variante: VarianteLogo = 'PRINCIPAL') {
+  const { data } = await api.get<Blob>(caminhoLogo(variante), { responseType: 'blob' })
   return data
 }
 
-export async function enviarLogo(arquivo: File) {
+export async function enviarLogo(arquivo: File, variante: VarianteLogo = 'PRINCIPAL') {
   const formulario = new FormData()
   formulario.append('arquivo', arquivo)
-  await api.put('/empresa/logo', formulario)
+  await api.put(caminhoLogo(variante), formulario)
 }
 
-export async function removerLogo() {
-  await api.delete('/empresa/logo')
+export async function removerLogo(variante: VarianteLogo = 'PRINCIPAL') {
+  await api.delete(caminhoLogo(variante))
 }

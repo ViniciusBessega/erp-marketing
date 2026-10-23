@@ -22,7 +22,7 @@ class PromptIaExternaTest {
 
 	private static final BriefingSlm BRIEFING = new BriefingSlm(1L, "Mulheres de 25 a 40", "Girar o estoque",
 			"Leve e próximo", "Conheça o vestido floral", "Venha experimentar", "INSTAGRAM", "FEED",
-			"Vestido num cabide de madeira, luz natural", "Produto parado.", "", "Seu novo vestido favorito");
+			"Vestido num cabide de madeira, luz natural", "Produto parado.", "", "Seu novo vestido favorito", null);
 	private static final DadosSlm.Loja LOJA = new DadosSlm.Loja("Loja Centro", "MISTA",
 			"Rua dos Andradas, 100 – Porto Alegre/RS", "Seg a sex, 9h às 18h", List.of("Shopee: https://shopee.com.br/x"));
 
@@ -76,6 +76,25 @@ class PromptIaExternaTest {
 		assertThat(semPromocao).contains("NÃO está em promoção").doesNotContain("79,90");
 		assertThat(comPromocao).contains("Em promoção até 31/12/2026", "99,90", "79,90")
 				.doesNotContain("NÃO está em promoção");
+		// A etiqueta de oferta é do sistema: a IA deixa o canto oposto ao logo livre e não escreve preço
+		assertThat(comPromocao).contains("etiqueta de preço no canto inferior esquerdo");
+		assertThat(semPromocao).doesNotContain("etiqueta de preço");
+	}
+
+	@Test
+	void promocaoAgendadaEhAnunciadaComAsDatas() {
+		PromptIaExterna.Dados vigente = dados(CanalAlvo.BALCAO, FormatoCampanha.FEED, PosicaoLogo.INF_DIR,
+				new BigDecimal("79.90"), true);
+		// Mesma promoção, mas começando em 01/12/2026 (ainda não começou)
+		PromptIaExterna.Dados agendada = new PromptIaExterna.Dados(vigente.empresaNome(), vigente.slogan(),
+				vigente.tomVoz(), vigente.tomVozDescricao(), vigente.cores(), vigente.produtoNome(),
+				vigente.produtoDescricao(), vigente.preco(), vigente.precoPromocional(), vigente.promocaoFim(),
+				vigente.canal(), vigente.loja(), vigente.rede(), vigente.formato(), vigente.posicaoLogo(),
+				vigente.termosProibidos(), vigente.briefing(), true, LocalDate.of(2026, 12, 1));
+
+		assertThat(PromptIaExterna.montar(agendada))
+				.contains("Promoção agendada, de 01/12/2026 a 31/12/2026", "79,90", "diga sempre a data de início")
+				.doesNotContain("Em promoção até", "NÃO está em promoção");
 	}
 
 	@Test
@@ -94,7 +113,7 @@ class PromptIaExternaTest {
 				comLetreiro.produtoDescricao(), comLetreiro.preco(), null, null, CanalAlvo.BALCAO, LOJA,
 				RedeSocialCampanha.INSTAGRAM, FormatoCampanha.FEED, PosicaoLogo.INF_DIR, List.of(),
 				new BriefingSlm(1L, "Mulheres de 25 a 40", "Girar o estoque", "Leve e próximo", "Conheça o vestido floral",
-						"Venha experimentar", "INSTAGRAM", "FEED", "Vestido num cabide", "Produto parado.", "", null),
+						"Venha experimentar", "INSTAGRAM", "FEED", "Vestido num cabide", "Produto parado.", "", null, null),
 				true);
 
 		assertThat(PromptIaExterna.montar(semLetreiro)).contains("Não escreva nenhum texto na imagem")

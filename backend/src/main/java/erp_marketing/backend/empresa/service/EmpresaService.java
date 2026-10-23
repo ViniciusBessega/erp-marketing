@@ -26,6 +26,7 @@ import erp_marketing.backend.empresa.entity.EmpresaRedeSocial;
 import erp_marketing.backend.empresa.entity.PapelCor;
 import erp_marketing.backend.empresa.entity.RedeSocialEmpresa;
 import erp_marketing.backend.empresa.entity.TermoProibido;
+import erp_marketing.backend.empresa.entity.VarianteLogo;
 import erp_marketing.backend.empresa.repository.EmpresaRepository;
 import erp_marketing.backend.empresa.repository.TermoProibidoRepository;
 
@@ -128,27 +129,42 @@ public class EmpresaService {
 		termoProibidoRepository.delete(termo);
 	}
 
+	/** Grava o logo principal ou o alternativo (em outra cor). */
 	@Transactional
-	public void salvarLogo(MultipartFile arquivo) {
+	public void salvarLogo(MultipartFile arquivo, VarianteLogo variante) {
 		Empresa empresa = obterExistente();
 		ImagemValidada imagem = validadorImagem.validar(arquivo);
-		empresa.setLogo(imagem.bytes());
-		empresa.setLogoMime(imagem.mime());
+		if (variante == VarianteLogo.ALTERNATIVO) {
+			empresa.setLogoAlternativo(imagem.bytes());
+			empresa.setLogoAlternativoMime(imagem.mime());
+		} else {
+			empresa.setLogo(imagem.bytes());
+			empresa.setLogoMime(imagem.mime());
+		}
 	}
 
 	@Transactional(readOnly = true)
-	public Logo obterLogo() {
+	public Logo obterLogo(VarianteLogo variante) {
 		Empresa empresa = empresaRepository.findById(Empresa.ID_UNICO)
-				.filter(Empresa::possuiLogo)
-				.orElseThrow(() -> new RecursoNaoEncontradoException("A empresa não possui logo cadastrado."));
-		return new Logo(empresa.getLogo(), empresa.getLogoMime());
+				.filter(e -> e.logo(variante) != null)
+				.orElseThrow(() -> new RecursoNaoEncontradoException(variante == VarianteLogo.ALTERNATIVO
+						? "A empresa não possui logo alternativo cadastrado."
+						: "A empresa não possui logo cadastrado."));
+		return variante == VarianteLogo.ALTERNATIVO
+				? new Logo(empresa.getLogoAlternativo(), empresa.getLogoAlternativoMime())
+				: new Logo(empresa.getLogo(), empresa.getLogoMime());
 	}
 
 	@Transactional
-	public void removerLogo() {
+	public void removerLogo(VarianteLogo variante) {
 		Empresa empresa = obterExistente();
-		empresa.setLogo(null);
-		empresa.setLogoMime(null);
+		if (variante == VarianteLogo.ALTERNATIVO) {
+			empresa.setLogoAlternativo(null);
+			empresa.setLogoAlternativoMime(null);
+		} else {
+			empresa.setLogo(null);
+			empresa.setLogoMime(null);
+		}
 	}
 
 	private Empresa obterExistente() {

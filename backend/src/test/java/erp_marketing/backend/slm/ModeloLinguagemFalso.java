@@ -81,8 +81,16 @@ public class ModeloLinguagemFalso implements ModeloLinguagem {
 		JsonNode dados = dados(pedido.mensagem());
 		long produto = dados.path("produtosCandidatos").path(0).path("id").asLong();
 		if (propriedades.containsKey("sugestoes")) {
-			return json.writeValueAsString(Map.of("sugestoes", List.of(Map.of("produtoId", produto,
-					"publico", "Adultos", "objetivo", "Girar o estoque", "justificativa", "Produto parado."))));
+			Map<String, Object> sugestao = new java.util.LinkedHashMap<>(Map.of("produtoId", produto,
+					"publico", "Adultos", "objetivo", "Girar o estoque", "justificativa", "Produto parado."));
+			// Com a análise de promoção pedida, o esquema da sugestão tem os campos de promoção
+			Map<String, Object> esquemaSugestao = (Map<String, Object>) ((Map<String, Object>) propriedades
+					.get("sugestoes")).get("items");
+			if (propriedades(esquemaSugestao).containsKey("promocaoRecomendada")) {
+				sugestao.put("promocaoRecomendada", true);
+				sugestao.put("motivoPromocao", "Parado há 90 dias com 10 unidades em estoque.");
+			}
+			return json.writeValueAsString(Map.of("sugestoes", List.of(sugestao)));
 		}
 		JsonNode pedidoUsuario = dados.path("pedido");
 		Map<String, Object> briefing = new java.util.LinkedHashMap<>();
@@ -100,6 +108,12 @@ public class ModeloLinguagemFalso implements ModeloLinguagem {
 		briefing.put("tituloImagem", "Novidade que faz diferença");
 		// Imita um modelo pequeno real: sem aviso a dar, escreveu "string vazia" em vez de "" (o sistema limpa)
 		briefing.put("avisoDados", pedido.mensagem().contains("não há aviso para dar") ? "string vazia" : "");
+		if (propriedades.containsKey("promocao")) {
+			// 20% de desconto, começando em 2 dias e durando 7
+			briefing.put("promocao", Map.of("recomendada", true, "motivo", "Parado há 90 dias com estoque alto.",
+					"comoFazer", "Desconto por uma semana, divulgado no feed.", "percentualDesconto", 20,
+					"inicioEmDias", 2, "duracaoDias", 7));
+		}
 		return json.writeValueAsString(briefing);
 	}
 

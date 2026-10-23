@@ -6,13 +6,15 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import ListAltIcon from '@mui/icons-material/ListAlt'
+import TuneIcon from '@mui/icons-material/Tune'
 import { aprovarCampanha, gerarConteudo, salvarLegenda, selecionarGeracao } from '../../api/campanhas'
 import { mensagemDeErro } from '../../api/erros'
 import { ConfirmacaoDialog } from '../../components/ConfirmacaoDialog'
 import { useTarefasIa } from '../../hooks/useTarefasIa'
-import { tarefaAtiva, type CampanhaDetalhe } from '../../types/campanha'
+import { tarefaAtiva, versaoLogo, type CampanhaDetalhe } from '../../types/campanha'
 import { formatarDataHora } from '../../utils/formato'
 import { AguardandoIa } from './AguardandoIa'
+import { AjusteLogoDialog } from './AjusteLogoDialog'
 import { ChamadasApiDialog } from './ChamadasApiDialog'
 import { HistoricoGeracoes } from './HistoricoGeracoes'
 import { ImagemGeracao } from './ImagemGeracao'
@@ -35,6 +37,7 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
   const queryClient = useQueryClient()
   const [confirmandoAprovacao, setConfirmandoAprovacao] = useState(false)
   const [chamadasAbertas, setChamadasAbertas] = useState(false)
+  const [ajustandoLogo, setAjustandoLogo] = useState(false)
 
   // A geração roda em segundo plano, como o briefing: a tela acompanha pela lista de pedidos à IA
   const { data: tarefas = [] } = useTarefasIa()
@@ -99,10 +102,27 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ mb: 2 }}>
           {selecionada.imagemMime && (
             <Box sx={{ flexShrink: 0 }}>
-              <ImagemGeracao campanhaId={id} geracaoId={selecionada.id} larguraMaxima={stories ? 280 : 420} stories={stories} />
-              <Typography variant="caption" color="text.secondary" component="div">
-                O logo foi aplicado pelo sistema, não pela IA.
+              <ImagemGeracao
+                campanhaId={id}
+                geracaoId={selecionada.id}
+                larguraMaxima={stories ? 280 : 420}
+                stories={stories}
+                versao={versaoLogo(selecionada)}
+              />
+              <Typography variant="caption" color="text.secondary" component="div" sx={{ maxWidth: 420 }}>
+                O logo e, quando o produto está em promoção, a etiqueta de oferta são aplicados pelo sistema, não pela IA.
               </Typography>
+              {/* Ajustar o logo: só antes de aprovar e se a versão guardou a imagem sem o logo */}
+              {gerada && selecionada.logoAjustavel && (
+                <Button size="small" startIcon={<TuneIcon />} onClick={() => setAjustandoLogo(true)} sx={{ mt: 1 }}>
+                  Ajustar o logo (canto, tamanho, cor)
+                </Button>
+              )}
+              {gerada && !selecionada.logoAjustavel && (
+                <Typography variant="caption" color="text.secondary" component="div" sx={{ maxWidth: 420 }}>
+                  Esta versão foi gerada antes do ajuste de logo existir: gere a imagem de novo para poder ajustar.
+                </Typography>
+              )}
             </Box>
           )}
           <Box sx={{ flexGrow: 1 }}>
@@ -131,8 +151,8 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
       )}
       {gerada && campanha.promocaoForaDoPeriodo && (
         <Alert severity="error" sx={{ mb: 2 }}>
-          A legenda fala em promoção, desconto ou cupom, mas o produto não está em promoção hoje. Edite a legenda para
-          poder aprovar.
+          A legenda fala em promoção, desconto ou cupom, mas o produto não está em promoção hoje (ou a promoção está
+          agendada e a legenda não diz a data de início). Edite a legenda para poder aprovar.
         </Alert>
       )}
 
@@ -226,6 +246,17 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
         {aprovar.error && <Alert severity="error" sx={{ mt: 2 }}>{mensagemDeErro(aprovar.error)}</Alert>}
       </ConfirmacaoDialog>
       <ChamadasApiDialog campanhaId={id} aberto={chamadasAbertas} aoFechar={() => setChamadasAbertas(false)} />
+      {/* Só existe enquanto aberto: ao reabrir, o formulário começa de novo com o ajuste atual da versão */}
+      {selecionada && ajustandoLogo && (
+        <AjusteLogoDialog
+          campanhaId={id}
+          geracao={selecionada}
+          stories={stories}
+          aberto
+          aoFechar={() => setAjustandoLogo(false)}
+          aoAtualizar={aoAtualizar}
+        />
+      )}
     </>
   )
 }

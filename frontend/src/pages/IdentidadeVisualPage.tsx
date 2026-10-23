@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Controller, useForm, type Control } from 'react-hook-form'
@@ -6,7 +6,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
   Alert,
-  Box,
   Button,
   Chip,
   CircularProgress,
@@ -18,8 +17,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import UploadIcon from '@mui/icons-material/Upload'
-import DeleteIcon from '@mui/icons-material/Delete'
 import AddIcon from '@mui/icons-material/Add'
 import {
   adicionarTermoProibido,
@@ -27,6 +24,7 @@ import {
   removerLogo,
   removerTermoProibido,
   salvarIdentidadeVisual,
+  type VarianteLogo,
 } from '../api/empresa'
 import { mensagemDeErro } from '../api/erros'
 import { CampoTexto } from '../components/CampoTexto'
@@ -35,8 +33,7 @@ import { useEmpresa } from '../hooks/useEmpresa'
 import { useLogoUrl } from '../hooks/useLogoUrl'
 import { atualizarIconesDoSite } from '../hooks/useMarcaNoNavegador'
 import { PAPEIS_COR, TONS_VOZ, type PapelCor } from '../types/empresa'
-
-const TAMANHO_MAXIMO_LOGO = 5 * 1024 * 1024
+import { CampoLogo } from './CampoLogo'
 
 // Cor vazia ('') = papel sem cor definida
 const cor = z.string().regex(/^(#[0-9A-Fa-f]{6})?$/, 'Use o formato #RRGGBB.')
@@ -56,6 +53,7 @@ export function IdentidadeVisualPage() {
   const [novoTermo, setNovoTermo] = useState('')
   const { data: empresa, isLoading } = useEmpresa()
   const logoUrl = useLogoUrl(empresa?.possuiLogo ?? false)
+  const logoAlternativoUrl = useLogoUrl(empresa?.possuiLogoAlternativo ?? false, 'ALTERNATIVO')
 
   const { control, handleSubmit, reset } = useForm<DadosIdentidade>({
     resolver: zodResolver(esquema),
@@ -98,22 +96,23 @@ export function IdentidadeVisualPage() {
     onError: falha,
   })
 
+  // As mesmas mutações servem aos dois logos: a variante vai junto no pedido
   const logo = useMutation({
-    mutationFn: enviarLogo,
-    onSuccess: () => {
+    mutationFn: ({ arquivo, variante }: { arquivo: File; variante: VarianteLogo }) => enviarLogo(arquivo, variante),
+    onSuccess: (_, { variante }) => {
       recarregar()
-      atualizarIconesDoSite() // o ícone da aba passa a usar o logo novo
-      ok('Logo atualizado.')
+      if (variante === 'PRINCIPAL') atualizarIconesDoSite() // o ícone da aba usa o logo principal
+      ok(variante === 'PRINCIPAL' ? 'Logo atualizado.' : 'Logo alternativo atualizado.')
     },
     onError: falha,
   })
 
   const semLogo = useMutation({
-    mutationFn: removerLogo,
-    onSuccess: () => {
+    mutationFn: (variante: VarianteLogo) => removerLogo(variante),
+    onSuccess: (_, variante) => {
       recarregar()
-      atualizarIconesDoSite()
-      ok('Logo removido.')
+      if (variante === 'PRINCIPAL') atualizarIconesDoSite()
+      ok(variante === 'PRINCIPAL' ? 'Logo removido.' : 'Logo alternativo removido.')
     },
     onError: falha,
   })
@@ -133,16 +132,6 @@ export function IdentidadeVisualPage() {
     onError: falha,
   })
 
-  function escolherArquivo(evento: ChangeEvent<HTMLInputElement>) {
-    const arquivo = evento.target.files?.[0]
-    evento.target.value = '' // permite escolher o mesmo arquivo de novo
-    if (!arquivo) return
-    if (arquivo.size > TAMANHO_MAXIMO_LOGO) {
-      setMensagem({ tipo: 'error', texto: 'A imagem deve ter no máximo 5 MB.' })
-      return
-    }
-    logo.mutate(arquivo) // o formato real (JPEG, PNG, WebP) é conferido pelo back-end
-  }
 
   if (isLoading) return <CircularProgress />
 
@@ -167,39 +156,26 @@ export function IdentidadeVisualPage() {
 
       {/* ---------- Logo (RF08) ---------- */}
       <Typography variant="h6">Logo</Typography>
-      <Stack direction="row" spacing={3} sx={{ alignItems: 'center', my: 2 }}>
-        <Box
-          sx={{
-            width: 160,
-            height: 160,
-            border: '1px dashed',
-            borderColor: 'divider',
-            display: 'grid',
-            placeItems: 'center',
-            bgcolor: 'grey.50',
-          }}
-        >
-          {logoUrl ? (
-            <img src={logoUrl} alt="Logo da empresa" style={{ maxWidth: '100%', maxHeight: '100%' }} />
-          ) : (
-            <Typography color="text.secondary">Sem logo</Typography>
-          )}
-        </Box>
-        <Stack spacing={1}>
-          {/* Button com component="label": clicar no botão abre o seletor de arquivo escondido */}
-          <Button variant="outlined" component="label" startIcon={<UploadIcon />} disabled={logo.isPending}>
-            Enviar logo
-            <input hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={escolherArquivo} />
-          </Button>
-          {empresa.possuiLogo && (
-            <Button color="error" startIcon={<DeleteIcon />} onClick={() => semLogo.mutate()}>
-              Remover logo
-            </Button>
-          )}
-          <Typography variant="caption" color="text.secondary">
-            PNG, JPEG ou WebP, até 5 MB. O sistema aplica o logo sobre as imagens geradas.
-          </Typography>
-        </Stack>
+      {/* O mesmo componente duas vezes: só mudam os textos, a imagem e a variante enviada */}
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ my: 2 }}>
+        <CampoLogo
+          titulo="Logo principal"
+          descricao="PNG, JPEG ou WebP, até 5 MB. O sistema aplica o logo sobre as imagens geradas."
+          url={logoUrl}
+          enviando={logo.isPending}
+          aoEnviar={(arquivo) => logo.mutate({ arquivo, variante: 'PRINCIPAL' })}
+          aoRemover={() => semLogo.mutate('PRINCIPAL')}
+          aoRecusar={(texto) => setMensagem({ tipo: 'error', texto })}
+        />
+        <CampoLogo
+          titulo="Logo em outra cor (opcional)"
+          descricao="Ex.: versão branca, para fundos escuros. Na campanha, você troca entre os dois para ver qual aparece melhor."
+          url={logoAlternativoUrl}
+          enviando={logo.isPending}
+          aoEnviar={(arquivo) => logo.mutate({ arquivo, variante: 'ALTERNATIVO' })}
+          aoRemover={() => semLogo.mutate('ALTERNATIVO')}
+          aoRecusar={(texto) => setMensagem({ tipo: 'error', texto })}
+        />
       </Stack>
 
       <Divider sx={{ my: 3 }} />

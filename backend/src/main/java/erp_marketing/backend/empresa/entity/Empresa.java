@@ -64,6 +64,13 @@ public class Empresa {
 	@Column(name = "logo_mime", length = 30)
 	private String logoMime;
 
+	/** Logo em outra cor (ex.: branco para fundos escuros), opcional. Mesmo mapeamento do logo principal. */
+	@Column(name = "logo_alternativo")
+	private byte[] logoAlternativo;
+
+	@Column(name = "logo_alternativo_mime", length = 30)
+	private String logoAlternativoMime;
+
 	// Listas que pertencem à empresa: salvas junto com ela, e itens removidos da lista são apagados
 	@OneToMany(mappedBy = "empresa", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("id")
@@ -77,6 +84,15 @@ public class Empresa {
 	@OneToMany(mappedBy = "empresa")
 	@OrderBy("termo")
 	private List<TermoProibido> termosProibidos = new ArrayList<>();
+
+	public boolean possuiLogoAlternativo() {
+		return logoAlternativo != null;
+	}
+
+	/** Os bytes da versão pedida do logo (nulo se ela não estiver cadastrada). */
+	public byte[] logo(VarianteLogo variante) {
+		return variante == VarianteLogo.ALTERNATIVO ? logoAlternativo : logo;
+	}
 
 	public boolean possuiLogo() {
 		return logo != null;

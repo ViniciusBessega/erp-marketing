@@ -65,6 +65,15 @@ const ROTULOS: Record<string, string> = {
   pontosFortes: 'Pontos fortes',
   sazonalidade: 'Sazonalidade',
   oportunidades: 'Oportunidades',
+  promocaoAgendada: 'Promoção agendada',
+  promocao: 'Proposta de promoção',
+  recomendada: 'Recomendada',
+  comoFazer: 'Como fazer',
+  percentualDesconto: 'Desconto (%)',
+  inicioEmDias: 'Começa em (dias)',
+  duracaoDias: 'Duração (dias)',
+  promocaoRecomendada: 'Promoção recomendada',
+  motivoPromocao: 'Motivo (promoção)',
 }
 
 /** "vendasNoPeriodo" → "Vendas no periodo", quando o campo não está na lista acima. */

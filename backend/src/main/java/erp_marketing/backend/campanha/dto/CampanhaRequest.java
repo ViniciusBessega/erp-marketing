@@ -10,7 +10,8 @@ import jakarta.validation.constraints.NotNull;
  * Pedido de campanha (RF50): loja, canal-alvo, rede e formato obrigatórios; produto OU categoria opcionais
  * (com categoria, a SLM escolhe o produto dentro dela; sem nenhum, a SLM escolhe entre os produtos com saldo).
  *
- * @param origem opcional: MANUAL (padrão), SUGESTAO_SLM (veio de uma sugestão) ou DATA_COMEMORATIVA
+ * @param origem      opcional: MANUAL (padrão), SUGESTAO_SLM (veio de uma sugestão) ou DATA_COMEMORATIVA
+ * @param comPromocao opcional: true = o briefing traz também uma proposta de promoção do produto
  */
 public record CampanhaRequest(
 		@NotNull(message = "Escolha a loja.") Long lojaId,
@@ -20,5 +21,11 @@ public record CampanhaRequest(
 		Long produtoId,
 		Long categoriaId,
 		Long dataComemorativaId,
-		OrigemCampanha origem) {
+		OrigemCampanha origem,
+		Boolean comPromocao) {
+
+	public boolean pedePromocao() {
+		return Boolean.TRUE.equals(comPromocao);
+	}
+
 }

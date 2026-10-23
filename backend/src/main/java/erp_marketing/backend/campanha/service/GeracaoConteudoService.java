@@ -27,6 +27,7 @@ import erp_marketing.backend.catalogo.repository.ProdutoImagemRepository;
 import erp_marketing.backend.comum.erro.NegocioException;
 import erp_marketing.backend.comum.erro.RecursoNaoEncontradoException;
 import erp_marketing.backend.comum.imagem.RedimensionadorImagem;
+import erp_marketing.backend.comum.imagem.EtiquetaPromocao;
 import erp_marketing.backend.comum.imagem.SobrepositorLogo;
 import erp_marketing.backend.comum.texto.VerificadorTermos;
 import erp_marketing.backend.configuracao.entity.Configuracao;
@@ -34,6 +35,7 @@ import erp_marketing.backend.configuracao.entity.PosicaoLogo;
 import erp_marketing.backend.configuracao.service.ConfiguracaoService;
 import erp_marketing.backend.empresa.entity.CorMarca;
 import erp_marketing.backend.empresa.entity.Empresa;
+import erp_marketing.backend.empresa.entity.VarianteLogo;
 import erp_marketing.backend.empresa.repository.EmpresaRepository;
 import erp_marketing.backend.iaexterna.ConteudoGerado;
 import erp_marketing.backend.iaexterna.GeradorConteudoExterno;
@@ -56,6 +58,10 @@ public class GeracaoConteudoService {
 
 	/** RNF08: a foto vai para a IA com no máximo 1024 px no maior lado. */
 	static final int LADO_MAXIMO_REFERENCIA = 1024;
+	/** Logo: tamanho em % do lado menor da imagem (o mesmo intervalo do ck_geracao_logo_tamanho). */
+	static final short TAMANHO_LOGO_PADRAO = 20;
+	static final short TAMANHO_LOGO_MINIMO = 10;
+	static final short TAMANHO_LOGO_MAXIMO = 40;
 
 	private final CampanhaRepository campanhaRepository;
 	private final CampanhaGeracaoRepository geracaoRepository;
@@ -69,6 +75,7 @@ public class GeracaoConteudoService {
 	private final SlmService slmService;
 	private final RedimensionadorImagem redimensionador;
 	private final SobrepositorLogo sobrepositor;
+	private final EtiquetaPromocao etiqueta;
 	private final GeradorConteudoExterno gerador;
 	private final ChamadorIaExterna chamador;
 	private final CampanhaService campanhaService;
@@ -79,7 +86,7 @@ public class GeracaoConteudoService {
 			EmpresaRepository empresaRepository, UsuarioRepository usuarioRepository,
 			ConfiguracaoService configuracaoService, CandidatosCampanha candidatosCampanha, MontadorContexto montador,
 			SlmService slmService, RedimensionadorImagem redimensionador, SobrepositorLogo sobrepositor,
-			GeradorConteudoExterno gerador, ChamadorIaExterna chamador, CampanhaService campanhaService,
+			EtiquetaPromocao etiqueta, GeradorConteudoExterno gerador, ChamadorIaExterna chamador, CampanhaService campanhaService,
 			TransactionTemplate transacao) {
 		this.campanhaRepository = campanhaRepository;
 		this.geracaoRepository = geracaoRepository;
@@ -93,6 +100,7 @@ public class GeracaoConteudoService {
 		this.slmService = slmService;
 		this.redimensionador = redimensionador;
 		this.sobrepositor = sobrepositor;
+		this.etiqueta = etiqueta;
 		this.gerador = gerador;
 		this.chamador = chamador;
 		this.campanhaService = campanhaService;
@@ -106,11 +114,12 @@ public class GeracaoConteudoService {
 	// ------------------------------------------------------------------ RF52, RF53: gerar
 
 	/**
-	 * Geração já validada e com o pedido montado, pronta para ir à IA externa. Leva o logo e a posição junto,
+	 * Geração já validada e com o pedido montado, pronta para ir à IA externa. Leva o logo, a posição e a oferta
+	 * (nula se o produto não está em promoção) junto,
 	 * para a parte demorada não precisar voltar ao banco.
 	 */
 	public record PreparoGeracao(Long campanhaId, String produtoNome, PedidoConteudo pedido, byte[] logo,
-			PosicaoLogo posicaoLogo) {
+			PosicaoLogo posicaoLogo, EtiquetaPromocao.Oferta oferta) {
 	}
 
 	/**
@@ -145,7 +154,10 @@ public class GeracaoConteudoService {
 					.map(foto -> redimensionador.reduzirParaPng(foto, LADO_MAXIMO_REFERENCIA))
 					.orElse(null);
 
-			boolean emPromocao = produto.emPromocaoEm(LocalDate.now());
+			// RN12: vai a promoção que vale hoje ou a agendada (a IA anuncia esta com as datas); vencida não vai
+			LocalDate hoje = LocalDate.now();
+			LocalDate inicioAgendada = produto.inicioPromocaoAgendadaEm(hoje);
+			boolean emPromocao = produto.emPromocaoEm(hoje) || inicioAgendada != null;
 			PromptIaExterna.Dados dados = new PromptIaExterna.Dados(empresa.getNome(), empresa.getSlogan(),
 					empresa.getTomVoz(), empresa.getTomVozDescricao(),
 					empresa.getCores().stream().sorted(Comparator.comparing(CorMarca::getPapel))
@@ -153,11 +165,14 @@ public class GeracaoConteudoService {
 					produto.getNome(), produto.getDescricao(), produto.getPreco(),
 					emPromocao ? produto.getPrecoPromocional() : null, emPromocao ? produto.getPromocaoFim() : null,
 					c.getCanalAlvo(), MontadorContexto.loja(c.getLoja()), c.getRedeSocial(), c.getFormato(),
-					configuracao.getPosicaoLogo(), montador.termosProibidos(), briefing, referencia != null);
+					configuracao.getPosicaoLogo(), montador.termosProibidos(), briefing, referencia != null,
+					inicioAgendada);
 			PedidoConteudo pedido = new PedidoConteudo(PromptIaExterna.montar(dados),
 					PromptIaExterna.proporcao(c.getFormato()), referencia, referencia == null ? null : "image/png");
 			return new PreparoGeracao(campanhaId, produto.getNome(), pedido, empresa.getLogo(),
-					configuracao.getPosicaoLogo());
+					configuracao.getPosicaoLogo(), emPromocao ? new EtiquetaPromocao.Oferta(produto.getPreco(),
+							produto.getPrecoPromocional(), produto.getPromocaoInicio(), produto.getPromocaoFim(),
+							inicioAgendada != null) : null);
 		});
 	}
 
@@ -170,9 +185,14 @@ public class GeracaoConteudoService {
 		Long campanhaId = preparo.campanhaId();
 		ChamadorIaExterna.Resultado resultado = chamador.chamar(campanhaId, preparo.pedido());
 		ConteudoGerado conteudo = resultado.conteudo();
-		// RF11, RN20: o logo original é sobreposto pelo sistema; a imagem gravada já sai com ele
+		// Promoção (vigente ou agendada): o sistema desenha a etiqueta de oferta com o preço e as datas exatos (RN12)
+		byte[] comOferta = conteudo.imagem() == null || preparo.oferta() == null ? conteudo.imagem()
+				: etiqueta.aplicar(conteudo.imagem(), preparo.oferta(), preparo.posicaoLogo());
+		// RF11, RN20: o logo original é sobreposto pelo sistema; a imagem gravada já sai com ele. A versão sem o
+		// logo também é guardada, para o Administrador ajustar o logo depois sem chamar a IA de novo.
 		byte[] imagem = conteudo.imagem() == null ? null
-				: sobrepositor.aplicar(conteudo.imagem(), preparo.logo(), preparo.posicaoLogo());
+				: sobrepositor.aplicar(comOferta, preparo.logo(), preparo.posicaoLogo());
+		boolean comLogo = imagem != null && preparo.logo() != null;
 
 		boolean gravada = transacao.execute(status -> {
 			Campanha c = obter(campanhaId);
@@ -195,6 +215,12 @@ public class GeracaoConteudoService {
 			g.setLegendaGerada(conteudo.legenda());
 			g.setImagem(imagem);
 			g.setImagemMime(imagem == null ? null : "image/png");
+			g.setImagemSemLogo(comOferta);
+			g.setLogoPosicao(comLogo ? preparo.posicaoLogo() : null);
+			g.setLogoTamanho(comLogo ? TAMANHO_LOGO_PADRAO : null);
+			g.setLogoVariante(comLogo ? VarianteLogo.PRINCIPAL : null);
+			g.setEtiquetaPosicao(comOferta != null && preparo.oferta() != null
+					? EtiquetaPromocao.canto(preparo.posicaoLogo()) : null);
 			g.setSelecionada(true);
 			geracaoRepository.save(g);
 			c.setStatus(StatusCampanha.GERADA);
@@ -238,6 +264,74 @@ public class GeracaoConteudoService {
 		return campanhaService.detalhar(campanhaId);
 	}
 
+	// ------------------------------------------------------------------ RF11: ajustar o logo
+
+	/**
+	 * Como aplicar o logo: canto, tamanho em % do lado menor da imagem e versão (principal ou alternativa).
+	 * Validado aqui (e não só na tela) porque a prévia também chega pela URL.
+	 */
+	public record AjusteLogo(PosicaoLogo posicao, short tamanho, VarianteLogo variante) {
+	}
+
+	/** Prévia: a imagem com o logo ajustado, sem gravar nada. */
+	@Transactional(readOnly = true)
+	public byte[] previaLogo(Long campanhaId, Long geracaoId, AjusteLogo ajuste) {
+		CampanhaGeracao g = geracaoAjustavel(campanhaId, geracaoId);
+		return aplicarLogo(g, ajuste);
+	}
+
+	/**
+	 * Grava o novo ajuste: refaz a imagem a partir da versão sem logo. Só numa campanha gerada (depois de
+	 * aprovada, a imagem fica fixa).
+	 */
+	@Transactional
+	public CampanhaDetalhe ajustarLogo(Long campanhaId, Long geracaoId, AjusteLogo ajuste) {
+		if (obter(campanhaId).getStatus() != StatusCampanha.GERADA) {
+			throw new NegocioException("Só é possível ajustar o logo de uma campanha gerada: depois de aprovada, "
+					+ "a imagem fica fixa.");
+		}
+		CampanhaGeracao g = geracaoAjustavel(campanhaId, geracaoId);
+		g.setImagem(aplicarLogo(g, ajuste));
+		g.setLogoPosicao(ajuste.posicao());
+		g.setLogoTamanho(ajuste.tamanho());
+		g.setLogoVariante(ajuste.variante());
+		return campanhaService.detalhar(campanhaId);
+	}
+
+	private CampanhaGeracao geracaoAjustavel(Long campanhaId, Long geracaoId) {
+		CampanhaGeracao g = geracaoRepository.findByIdAndCampanhaId(geracaoId, campanhaId)
+				.orElseThrow(() -> new RecursoNaoEncontradoException("Geração não encontrada."));
+		if (g.getImagemSemLogo() == null) {
+			throw new NegocioException(g.getImagem() == null
+					? "Esta versão não tem imagem (o produto não tinha foto): não há logo para ajustar."
+					: "Esta versão foi gerada antes do ajuste de logo existir e não guardou a imagem sem o logo. "
+							+ "Gere a imagem de novo para poder ajustar.");
+		}
+		return g;
+	}
+
+	private byte[] aplicarLogo(CampanhaGeracao g, AjusteLogo ajuste) {
+		if (ajuste.posicao() == null || ajuste.variante() == null) {
+			throw new NegocioException("Informe a posição e a versão do logo.");
+		}
+		if (ajuste.tamanho() < TAMANHO_LOGO_MINIMO || ajuste.tamanho() > TAMANHO_LOGO_MAXIMO) {
+			throw new NegocioException("O tamanho do logo deve ficar entre " + TAMANHO_LOGO_MINIMO + "% e "
+					+ TAMANHO_LOGO_MAXIMO + "% da imagem.");
+		}
+		if (ajuste.posicao() == g.getEtiquetaPosicao()) {
+			throw new NegocioException("Esse canto é da etiqueta de oferta: escolha outro canto para o logo.");
+		}
+		Empresa empresa = empresaRepository.findById(Empresa.ID_UNICO)
+				.orElseThrow(() -> new NegocioException("Cadastre os dados da empresa antes."));
+		byte[] logo = empresa.logo(ajuste.variante());
+		if (logo == null) {
+			throw new NegocioException(ajuste.variante() == VarianteLogo.ALTERNATIVO
+					? "A empresa não tem logo alternativo: cadastre em Identidade visual."
+					: "A empresa não tem logo cadastrado: cadastre em Identidade visual.");
+		}
+		return sobrepositor.aplicar(g.getImagemSemLogo(), logo, ajuste.posicao(), ajuste.tamanho() / 100.0);
+	}
+
 	/** Grava a legenda editada pelo usuário. Termo proibido não impede salvar, só aprovar (RN21). */
 	@Transactional
 	public CampanhaDetalhe salvarLegenda(Long campanhaId, String legenda) {
@@ -271,9 +365,9 @@ public class GeracaoConteudoService {
 			throw new NegocioException("A legenda usa termos proibidos pela marca: " + String.join(", ", proibidos)
 					+ ". Edite a legenda antes de aprovar.");
 		}
-		if (promocaoForaDoPeriodo(legenda, c.getProduto())) {
-			throw new NegocioException("O produto não está em promoção hoje, então a legenda não pode citar "
-					+ "promoção, desconto nem cupom (RN12). Edite a legenda antes de aprovar.");
+		String problemaPromocao = problemaPromocao(legenda, c.getProduto());
+		if (problemaPromocao != null) {
+			throw new NegocioException("Na legenda, " + problemaPromocao + " (RN12). Edite a legenda antes de aprovar.");
 		}
 		c.setStatus(StatusCampanha.APROVADA);
 		c.setAprovadaEm(LocalDateTime.now());
@@ -304,9 +398,19 @@ public class GeracaoConteudoService {
 
 	// ------------------------------------------------------------------ regras compartilhadas
 
-	/** RN12: a legenda cita promoção, mas o produto não está em promoção hoje. */
+	/**
+	 * RN12: o texto cita promoção fora do período? A promoção agendada (ainda vai começar) pode ser anunciada,
+	 * desde que o texto diga a data de início. Devolve o problema ou nulo.
+	 */
+	public static String problemaPromocao(String texto, Produto produto) {
+		LocalDate hoje = LocalDate.now();
+		return ValidadorRespostaSlm.problemaPromocao(texto, produto.emPromocaoEm(hoje),
+				produto.inicioPromocaoAgendadaEm(hoje));
+	}
+
+	/** RN12: a legenda cita promoção fora do período (ou a agendada sem a data de início). */
 	public static boolean promocaoForaDoPeriodo(String legenda, Produto produto) {
-		return legenda != null && !produto.emPromocaoEm(LocalDate.now()) && ValidadorRespostaSlm.citaPromocao(legenda);
+		return problemaPromocao(legenda, produto) != null;
 	}
 
 	private static boolean aceitaGeracao(StatusCampanha status) {

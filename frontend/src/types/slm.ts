@@ -25,6 +25,25 @@ export interface Briefing {
   avisoDados: string | null
   /** Letreiro que a IA externa escreve na imagem; briefings antigos não têm (null) */
   tituloImagem?: string | null
+  /** Proposta de promoção, só quando o Administrador pediu */
+  promocao?: PropostaPromocao | null
+}
+
+/**
+ * Proposta de promoção: a IA decide se vale, por quê, o percentual e quando (em dias a partir de hoje);
+ * o ERP calcula o preço e as datas ("sugerido"); "aplicada" é o que o Administrador gravou no produto.
+ */
+export interface PropostaPromocao {
+  recomendada: boolean | null
+  motivo: string | null
+  comoFazer: string | null
+  percentualDesconto: number | null
+  inicioEmDias: number | null
+  duracaoDias: number | null
+  precoSugerido: number | null
+  inicioSugerido: string | null
+  fimSugerido: string | null
+  aplicada: { precoPromocional: number; inicio: string; fim: string; aplicadaEm: string } | null
 }
 
 /** Um envio à IA interna (linha de contexto_slm), sem o JSON enviado */

@@ -43,6 +43,13 @@ export function SugestoesSlm({ sugestoes, aoUsar }: Props) {
               <Typography variant="body2" sx={{ mt: 1 }}>
                 <strong>Por quê:</strong> {s.justificativa}
               </Typography>
+              {/* Só aparece quando a análise de promoção foi pedida */}
+              {s.promocaoRecomendada != null && (
+                <Alert severity={s.promocaoRecomendada ? 'success' : 'info'} icon={false} sx={{ mt: 1 }}>
+                  <strong>{s.promocaoRecomendada ? 'Promoção recomendada' : 'Promoção não recomendada'}:</strong>{' '}
+                  {s.motivoPromocao}
+                </Alert>
+              )}
             </CardContent>
             <CardActions>
               <Button onClick={() => aoUsar(s)}>Usar esta sugestão</Button>

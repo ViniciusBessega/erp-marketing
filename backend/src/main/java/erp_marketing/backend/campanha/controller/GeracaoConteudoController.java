@@ -1,6 +1,5 @@
 package erp_marketing.backend.campanha.controller;
 
-import java.time.Duration;
 import java.util.List;
 
 import org.springframework.http.CacheControl;
@@ -16,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,6 +27,8 @@ import erp_marketing.backend.campanha.dto.TarefaIa;
 import erp_marketing.backend.campanha.service.GeracaoConteudoService;
 import erp_marketing.backend.campanha.service.TarefasIaService;
 import erp_marketing.backend.comum.seguranca.UsuarioLogado;
+import erp_marketing.backend.configuracao.entity.PosicaoLogo;
+import erp_marketing.backend.empresa.entity.VarianteLogo;
 import jakarta.validation.Valid;
 
 /**
@@ -66,11 +68,30 @@ public class GeracaoConteudoController {
 	@GetMapping("/geracoes/{geracaoId}/imagem")
 	public ResponseEntity<byte[]> imagem(@PathVariable Long id, @PathVariable Long geracaoId) {
 		GeracaoConteudoService.Imagem imagem = geracaoService.imagem(id, geracaoId);
-		// A imagem de uma geração nunca muda: o navegador pode guardá-la
+		// noCache: a imagem muda quando o Administrador ajusta o logo
 		return ResponseEntity.ok()
 				.contentType(MediaType.parseMediaType(imagem.mime()))
-				.cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
+				.cacheControl(CacheControl.noCache())
 				.body(imagem.bytes());
+	}
+
+	/**
+	 * RF11: prévia do logo em outra posição, tamanho (% do lado menor da imagem, 10 a 40) ou versão, sem gravar.
+	 * Ex.: GET .../geracoes/5/previa-logo?posicao=SUP_DIR&tamanho=25&variante=ALTERNATIVO
+	 */
+	@GetMapping("/geracoes/{geracaoId}/previa-logo")
+	public ResponseEntity<byte[]> previaLogo(@PathVariable Long id, @PathVariable Long geracaoId,
+			@RequestParam PosicaoLogo posicao, @RequestParam short tamanho, @RequestParam VarianteLogo variante) {
+		byte[] previa = geracaoService.previaLogo(id, geracaoId,
+				new GeracaoConteudoService.AjusteLogo(posicao, tamanho, variante));
+		return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noStore()).body(previa);
+	}
+
+	/** RF11: grava o ajuste do logo (a imagem da versão é refeita, sem chamar a IA). */
+	@PatchMapping("/geracoes/{geracaoId}/logo")
+	public CampanhaDetalhe ajustarLogo(@PathVariable Long id, @PathVariable Long geracaoId,
+			@RequestBody GeracaoConteudoService.AjusteLogo ajuste) {
+		return geracaoService.ajustarLogo(id, geracaoId, ajuste);
 	}
 
 	/** Volta para uma versão anterior. */

@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -242,6 +243,101 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 				.andExpect(jsonPath("$.status").value("DESCARTADA"));
 		mvc.perform(post(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin)))
 				.andExpect(status().isUnprocessableContent());
+	}
+
+	@Test
+	void propostaDePromocaoEhCalculadaPeloErpEAplicadaNoProduto() throws Exception {
+		String resposta = campanhaGerada(admin, """
+				{"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED", "produtoId": %d,
+				 "comPromocao": true}
+				""".formatted(loja, produto)).andReturn().getResponse().getContentAsString();
+		long campanha = id(resposta);
+		// O pedido levou a regra da proposta e o esquema com o campo promocao
+		assertThat(modelo.pedidos().getLast().mensagem()).contains("15. promocao:");
+		assertThat(((java.util.Map<?, ?>) modelo.pedidos().getLast().esquema().get("properties")).containsKey("promocao")).isTrue();
+		// O modelo falso propõe 20%, começando em 2 dias e durando 7; o ERP calcula preço e datas (preço 99,90)
+		LocalDate hoje = LocalDate.now();
+		assertThat((Boolean) JsonPath.read(resposta, "$.briefing.promocao.recomendada")).isTrue();
+		assertThat(((Number) JsonPath.read(resposta, "$.briefing.promocao.precoSugerido")).doubleValue())
+				.isEqualTo(79.92);
+		assertThat((String) JsonPath.read(resposta, "$.briefing.promocao.inicioSugerido"))
+				.isEqualTo(hoje.plusDays(2).toString());
+		assertThat((String) JsonPath.read(resposta, "$.briefing.promocao.fimSugerido"))
+				.isEqualTo(hoje.plusDays(8).toString());
+		assertThat((Object) JsonPath.read(resposta, "$.briefing.promocao.aplicada")).isNull();
+
+		String promocao = """
+				{"precoPromocional": %s, "inicio": "%s", "fim": "%s"}""";
+		// Preço igual ou acima do normal, início no passado e fim antes do início são recusados
+		for (String invalida : List.of(promocao.formatted("99.90", hoje, hoje.plusDays(5)),
+				promocao.formatted("80.00", hoje.minusDays(1), hoje.plusDays(5)),
+				promocao.formatted("80.00", hoje.plusDays(5), hoje.plusDays(4)))) {
+			mvc.perform(post(URL + "/" + campanha + "/promocao").header("Authorization", bearer(admin))
+					.contentType(MediaType.APPLICATION_JSON).content(invalida))
+					.andExpect(status().isUnprocessableContent());
+		}
+		// Operador não aplica
+		String login = unico("operador");
+		criarUsuario(admin, login, "OPERADOR", loja);
+		mvc.perform(post(URL + "/" + campanha + "/promocao").header("Authorization", bearer(token(login, "senha12345")))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(promocao.formatted("75.00", hoje.plusDays(3), hoje.plusDays(10))))
+				.andExpect(status().isForbidden());
+
+		// O Administrador muda o preço e as datas da proposta e aplica: vira a promoção do produto
+		mvc.perform(post(URL + "/" + campanha + "/promocao").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(promocao.formatted("75.00", hoje.plusDays(3), hoje.plusDays(10))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.briefing.promocao.aplicada.precoPromocional").value(75.00))
+				.andExpect(jsonPath("$.briefing.promocao.aplicada.inicio").value(hoje.plusDays(3).toString()))
+				// a proposta da IA continua lá, para comparar com o que foi aplicado
+				.andExpect(jsonPath("$.briefing.promocao.precoSugerido").value(79.92))
+				.andExpect(jsonPath("$.produtoPrecoPromocional").value(75.00));
+		mvc.perform(get("/api/produtos/" + produto).header("Authorization", bearer(admin)))
+				.andExpect(jsonPath("$.precoPromocional").value(75.00))
+				.andExpect(jsonPath("$.promocaoInicio").value(hoje.plusDays(3).toString()))
+				.andExpect(jsonPath("$.promocaoFim").value(hoje.plusDays(10).toString()))
+				.andExpect(jsonPath("$.emPromocao").value(false));
+
+		// RN12, promoção agendada: o texto só pode citá-la com a data de início
+		String inicio = hoje.plusDays(3).format(DateTimeFormatter.ofPattern("dd/MM"));
+		String edicao = """
+				{"publico": "Mulheres", "objetivo": "Vender", "tomVoz": "Leve", "mensagemPrincipal": "%s",
+				 "chamadaParaAcao": "Venha à loja", "promptImagem": "Vestido na vitrine"}""";
+		mvc.perform(patch(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON).content(edicao.formatted("Vestido com desconto!")))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.detail").value(containsString("só começa em")));
+		mvc.perform(patch(URL + "/" + campanha + "/briefing").header("Authorization", bearer(admin))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(edicao.formatted("Vestido com desconto a partir de " + inicio + "!")))
+				.andExpect(status().isOk());
+
+		// No novo briefing, a IA recebe a promoção agendada do produto
+		tarefaTerminada(admin, mvc.perform(post(URL + "/" + campanha + "/briefing")
+				.header("Authorization", bearer(admin))));
+		assertThat(modelo.pedidos().getLast().mensagem()).contains("\"promocaoAgendada\":{\"precoPromocional\":75.00")
+				.doesNotContain("15. promocao:");
+	}
+
+	@Test
+	void sugestoesDizemSeValeFazerPromocaoQuandoPedido() throws Exception {
+		String tarefa = tarefaTerminada(admin, mvc.perform(post(URL + "/sugestoes")
+				.header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"lojaId\": %d, \"comPromocao\": true}".formatted(loja))));
+		assertThat((String) JsonPath.read(tarefa, "$.situacao")).isEqualTo("CONCLUIDA");
+		assertThat((Boolean) JsonPath.read(tarefa, "$.sugestoes.sugestoes[0].promocaoRecomendada")).isTrue();
+		assertThat((String) JsonPath.read(tarefa, "$.sugestoes.sugestoes[0].motivoPromocao")).contains("Parado");
+		assertThat((Boolean) JsonPath.read(tarefa, "$.pedidoSugestoes.comPromocao")).isTrue();
+		assertThat(modelo.pedidos().getLast().mensagem()).contains("9. promocaoRecomendada");
+
+		// Sem pedir, as sugestões vêm como antes
+		String semPromocao = tarefaTerminada(admin, mvc.perform(post(URL + "/sugestoes")
+				.header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"lojaId\": %d}".formatted(loja))));
+		assertThat((Object) JsonPath.read(semPromocao, "$.sugestoes.sugestoes[0].promocaoRecomendada")).isNull();
+		assertThat(modelo.pedidos().getLast().mensagem()).doesNotContain("promocaoRecomendada");
 	}
 
 	@Test

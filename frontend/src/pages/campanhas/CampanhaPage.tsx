@@ -4,9 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Divider,
+  FormControlLabel,
   MenuItem,
   Paper,
   Stack,
@@ -37,6 +39,7 @@ import { EnvioDialog } from '../ia/EnvioDialog'
 import { AguardandoIa } from './AguardandoIa'
 import { CartaoBriefing } from './CartaoBriefing'
 import { EdicaoBriefingDialog } from './EdicaoBriefingDialog'
+import { PropostaPromocao } from './PropostaPromocao'
 import { ChipStatusCampanha } from './ChipStatusCampanha'
 import { SecaoConteudo } from './SecaoConteudo'
 import { AlertaContexto } from './SugestoesSlm'
@@ -54,6 +57,8 @@ export function CampanhaPage() {
   const [editando, setEditando] = useState(false)
   // O que o usuário quer diferente no próximo "gerar de novo" (vai para a IA junto com o pedido)
   const [instrucoes, setInstrucoes] = useState('')
+  // Pedir proposta de promoção no novo briefing; null = como o briefing atual (com proposta, pede de novo)
+  const [comPromocao, setComPromocao] = useState<boolean | null>(null)
   // Rede e formato para a nova geração; null = manter os atuais
   const [novaRede, setNovaRede] = useState<RedeSocialCampanha | null>(null)
   const [novoFormato, setNovoFormato] = useState<FormatoCampanha | null>(null)
@@ -74,12 +79,19 @@ export function CampanhaPage() {
 
   const regenerar = useMutation({
     mutationFn: () =>
-      regenerarBriefing(id, novaRede ?? undefined, novoFormato ?? undefined, instrucoes.trim() || undefined),
+      regenerarBriefing(
+        id,
+        novaRede ?? undefined,
+        novoFormato ?? undefined,
+        instrucoes.trim() || undefined,
+        comPromocao ?? !!campanha?.briefing?.promocao,
+      ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tarefas-ia'] })
       setNovaRede(null)
       setNovoFormato(null)
       setInstrucoes('')
+      setComPromocao(null)
     },
   })
   const ocupado = regenerar.isPending || gerandoDeNovo
@@ -147,6 +159,16 @@ export function CampanhaPage() {
         )}
       </Stack>
       {campanha.briefing ? <CartaoBriefing briefing={campanha.briefing} /> : <Alert severity="info">Sem briefing.</Alert>}
+      {campanha.briefing?.promocao && (
+        <PropostaPromocao
+          // key: quando a proposta muda, o React recria o componente e o formulário volta aos valores novos
+          key={JSON.stringify(campanha.briefing.promocao)}
+          campanha={campanha}
+          proposta={campanha.briefing.promocao}
+          editavel={editavel}
+          aoAtualizar={atualizado}
+        />
+      )}
 
       {envio && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
@@ -177,7 +199,18 @@ export function CampanhaPage() {
             // slotProps.htmlInput passa atributos direto ao <textarea>: aqui, o limite de caracteres
             slotProps={{ htmlInput: { maxLength: 500 } }}
             helperText={`A IA segue suas orientações sem quebrar as regras da marca e da campanha. ${instrucoes.length}/500`}
-            sx={{ mb: 2 }}
+            sx={{ mb: 1 }}
+          />
+          <FormControlLabel
+            sx={{ mb: 2, display: 'flex' }}
+            control={
+              <Checkbox
+                checked={comPromocao ?? !!campanha.briefing?.promocao}
+                onChange={(e) => setComPromocao(e.target.checked)}
+                disabled={ocupado}
+              />
+            }
+            label="Incluir uma proposta de promoção para impulsionar as vendas"
           />
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: 'center' }}>
             <TextField

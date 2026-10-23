@@ -11,7 +11,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
-import type { GeracaoResumo } from '../../types/campanha'
+import { versaoLogo, type GeracaoResumo } from '../../types/campanha'
 import { formatarDataHora } from '../../utils/formato'
 import { ImagemGeracao } from './ImagemGeracao'
 
@@ -41,7 +41,13 @@ export function HistoricoGeracoes({ campanhaId, geracoes, stories, podeTrocar, t
             </Typography>
             <Box sx={{ my: 1 }}>
               {g.imagemMime ? (
-                <ImagemGeracao campanhaId={campanhaId} geracaoId={g.id} larguraMaxima={160} stories={stories} />
+                <ImagemGeracao
+                  campanhaId={campanhaId}
+                  geracaoId={g.id}
+                  larguraMaxima={160}
+                  stories={stories}
+                  versao={versaoLogo(g)}
+                />
               ) : (
                 <Typography variant="body2" color="text.secondary">
                   Só legenda

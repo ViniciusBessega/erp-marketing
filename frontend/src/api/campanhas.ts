@@ -7,12 +7,15 @@ import type {
   EdicaoBriefing,
   FormatoCampanha,
   OrigemCampanha,
+  PromocaoEntrada,
   RedeSocialCampanha,
   StatusCampanha,
   TarefaIa,
 } from '../types/campanha'
+import type { PosicaoLogo } from '../types/configuracao'
 import type { Pagina } from '../types/pagina'
 import { api } from './cliente'
+import type { VarianteLogo } from './empresa'
 
 /*
  * Os pedidos à IA (sugestões, briefing, novo briefing e imagem e legenda) rodam em segundo plano no servidor: a resposta
@@ -38,8 +41,8 @@ export async function buscarCampanha(id: number) {
 }
 
 /** RF48: pede sugestões à IA interna para a loja (não grava campanha). */
-export async function pedirSugestoes(lojaId: number, canalAlvo?: CanalAlvo, categoriaId?: number) {
-  const { data } = await api.post<TarefaIa>('/campanhas/sugestoes', { lojaId, canalAlvo, categoriaId })
+export async function pedirSugestoes(lojaId: number, canalAlvo?: CanalAlvo, categoriaId?: number, comPromocao = false) {
+  const { data } = await api.post<TarefaIa>('/campanhas/sugestoes', { lojaId, canalAlvo, categoriaId, comPromocao })
   return data
 }
 
@@ -55,8 +58,14 @@ export async function regenerarBriefing(
   redeSocial?: RedeSocialCampanha,
   formato?: FormatoCampanha,
   instrucoes?: string,
+  comPromocao = false,
 ) {
-  const { data } = await api.post<TarefaIa>(`/campanhas/${id}/briefing`, { redeSocial, formato, instrucoes })
+  const { data } = await api.post<TarefaIa>(`/campanhas/${id}/briefing`, {
+    redeSocial,
+    formato,
+    instrucoes,
+    comPromocao,
+  })
   return data
 }
 
@@ -115,6 +124,12 @@ export async function listarChamadasApi(id: number) {
   return data
 }
 
+/** Grava no produto a promoção revisada pelo Administrador (preço e período); devolve a campanha atualizada. */
+export async function aplicarPromocao(id: number, promocao: PromocaoEntrada) {
+  const { data } = await api.post<CampanhaDetalhe>(`/campanhas/${id}/promocao`, promocao)
+  return data
+}
+
 export async function descartarCampanha(id: number) {
   const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/descartar`)
   return data
@@ -128,5 +143,28 @@ export async function listarTarefasIa() {
 
 export async function buscarTarefaIa(id: number) {
   const { data } = await api.get<TarefaIa>(`/campanhas/tarefas-ia/${id}`)
+  return data
+}
+
+/** RF11: como aplicar o logo na imagem da campanha. */
+export interface AjusteLogo {
+  posicao: PosicaoLogo
+  /** % do lado menor da imagem, de 10 a 40 */
+  tamanho: number
+  variante: VarianteLogo
+}
+
+/** Prévia do logo com outro ajuste, sem gravar (a imagem vem como Blob, como as outras). */
+export async function buscarPreviaLogo(id: number, geracaoId: number, ajuste: AjusteLogo) {
+  const { data } = await api.get<Blob>(`/campanhas/${id}/geracoes/${geracaoId}/previa-logo`, {
+    params: ajuste,
+    responseType: 'blob',
+  })
+  return data
+}
+
+/** Grava o ajuste: o servidor refaz a imagem da versão sem chamar a IA. */
+export async function ajustarLogo(id: number, geracaoId: number, ajuste: AjusteLogo) {
+  const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/geracoes/${geracaoId}/logo`, ajuste)
   return data
 }

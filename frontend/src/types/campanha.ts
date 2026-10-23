@@ -2,6 +2,8 @@
 
 import type { TipoLoja } from './loja'
 import type { Briefing, ContextoSlmResumo } from './slm'
+import type { VarianteLogo } from '../api/empresa'
+import type { PosicaoLogo } from './configuracao'
 
 export type CanalAlvo = 'BALCAO' | 'ONLINE' | 'AMBOS'
 export type RedeSocialCampanha = 'INSTAGRAM' | 'FACEBOOK'
@@ -100,6 +102,18 @@ export interface CampanhaDetalhe {
   /** Sem imagem principal, a IA externa gera só a legenda (RN11) */
   produtoTemImagem: boolean
   empresaTemLogo: boolean
+  // ---- promoção gravada hoje no produto (vigente, agendada ou vencida); nulos se não houver
+  produtoPreco: number
+  produtoPrecoPromocional: number | null
+  produtoPromocaoInicio: string | null
+  produtoPromocaoFim: string | null
+}
+
+/** Promoção que o Administrador grava no produto a partir da proposta da IA */
+export interface PromocaoEntrada {
+  precoPromocional: number
+  inicio: string
+  fim: string
 }
 
 /** Uma versão de imagem e legenda devolvida pela IA externa */
@@ -112,6 +126,15 @@ export interface GeracaoResumo {
   imagemMime: string | null
   selecionada: boolean
   chamadaId: number
+  /** A versão guardou a imagem sem o logo: dá para trocar posição, tamanho e versão do logo */
+  logoAjustavel: boolean
+  /** Como o logo está aplicado agora (null sem logo) */
+  logoPosicao: PosicaoLogo | null
+  /** % do lado menor da imagem, de 10 a 40 */
+  logoTamanho: number | null
+  logoVariante: VarianteLogo | null
+  /** Canto da etiqueta de oferta, que o logo não pode ocupar (null sem promoção) */
+  etiquetaPosicao: PosicaoLogo | null
 }
 
 /** Uma chamada à IA externa (RF58) */
@@ -146,6 +169,8 @@ export interface CampanhaEntrada {
   categoriaId?: number
   dataComemorativaId?: number
   origem?: OrigemCampanha
+  /** O briefing traz também uma proposta de promoção do produto */
+  comPromocao?: boolean
 }
 
 export interface Sugestao {
@@ -158,6 +183,9 @@ export interface Sugestao {
   publico: string
   objetivo: string
   justificativa: string
+  /** Só quando a análise de promoção foi pedida: a IA acha que vale fazer promoção do produto? */
+  promocaoRecomendada: boolean | null
+  motivoPromocao: string | null
 }
 
 export interface Sugestoes {
@@ -198,11 +226,16 @@ export interface TarefaIa {
    */
   campanhaId: number | null
   /** SUGESTOES: o pedido, com o canal já resolvido. */
-  pedidoSugestoes: { lojaId: number; canalAlvo: CanalAlvo; categoriaId: number | null } | null
+  pedidoSugestoes: { lojaId: number; canalAlvo: CanalAlvo; categoriaId: number | null; comPromocao: boolean | null } | null
   /** SUGESTOES: o resultado, quando termina. */
   sugestoes: Sugestoes | null
 }
 
 export function tarefaAtiva(t: TarefaIa) {
   return t.situacao === 'NA_FILA' || t.situacao === 'EM_ANDAMENTO'
+}
+
+/** Identifica o ajuste atual do logo de uma versão (muda quando o logo é ajustado e a imagem é refeita). */
+export function versaoLogo(g: GeracaoResumo) {
+  return `${g.logoPosicao}-${g.logoTamanho}-${g.logoVariante}`
 }

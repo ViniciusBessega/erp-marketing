@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -335,6 +336,79 @@ class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
 	private ResultActions salvarLegenda(long campanha, String legenda) throws Exception {
 		return mvc.perform(patch(URL + "/" + campanha + "/legenda").header("Authorization", bearer(admin))
 				.contentType(MediaType.APPLICATION_JSON).content("{\"legenda\": \"%s\"}".formatted(legenda)));
+	}
+
+	/** RF11: o Administrador troca posição, tamanho e versão do logo sem chamar a IA de novo. */
+	@Test
+	void ajustaOLogoSemChamarAIaDeNovo() throws Exception {
+		enviarFotoDoProduto(Color.BLUE);
+		enviarLogo(Color.RED);
+		mvc.perform(delete("/api/empresa/logo-alternativo").header("Authorization", bearer(admin)));
+		long campanha = rascunho();
+		tarefaTerminada(gerar(campanha));
+		String detalhe = detalhe(campanha)
+				.andExpect(jsonPath("$.geracoes[0].logoAjustavel").value(true))
+				.andExpect(jsonPath("$.geracoes[0].logoPosicao").value(posicaoLogo()))
+				.andExpect(jsonPath("$.geracoes[0].logoTamanho").value(20))
+				.andExpect(jsonPath("$.geracoes[0].logoVariante").value("PRINCIPAL"))
+				.andReturn().getResponse().getContentAsString();
+		long geracao = ((Number) JsonPath.read(detalhe, "$.geracoes[0].id")).longValue();
+		String base = URL + "/" + campanha + "/geracoes/" + geracao;
+		// Um canto de cima diferente do configurado
+		String novaPosicao = posicaoLogo().equals("SUP_ESQ") ? "SUP_DIR" : "SUP_ESQ";
+		int xNovo = novaPosicao.equals("SUP_ESQ") ? 43 + 162 : 1080 - 43 - 162; // logo de 324 px (30%)
+
+		// Sem logo alternativo cadastrado: mensagem clara
+		mvc.perform(get(base + "/previa-logo").param("posicao", novaPosicao).param("tamanho", "30")
+				.param("variante", "ALTERNATIVO").header("Authorization", bearer(admin)))
+				.andExpect(status().isUnprocessableContent());
+
+		mvc.perform(multipart(HttpMethod.PUT, "/api/empresa/logo-alternativo")
+				.file(new MockMultipartFile("arquivo", "logo.png", "image/png", png(100, 100, Color.GREEN)))
+				.header("Authorization", bearer(admin)))
+				.andExpect(status().is2xxSuccessful());
+
+		// Prévia: não grava nada
+		byte[] previa = mvc.perform(get(base + "/previa-logo").param("posicao", novaPosicao).param("tamanho", "30")
+				.param("variante", "ALTERNATIVO").header("Authorization", bearer(admin)))
+				.andExpect(status().isOk())
+				.andExpect(content().contentType(MediaType.IMAGE_PNG))
+				.andReturn().getResponse().getContentAsByteArray();
+		assertThat(new Color(ImageIO.read(new ByteArrayInputStream(previa)).getRGB(xNovo, 205))).isEqualTo(Color.GREEN);
+		assertThat(new Color(imagemDa(base).getRGB(xLogo(), yLogo()))).isEqualTo(Color.RED);
+
+		// Tamanho fora do intervalo é recusado
+		mvc.perform(patch(base + "/logo").header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"posicao\": \"%s\", \"tamanho\": 60, \"variante\": \"PRINCIPAL\"}".formatted(novaPosicao)))
+				.andExpect(status().isUnprocessableContent());
+
+		mvc.perform(patch(base + "/logo").header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"posicao\": \"%s\", \"tamanho\": 30, \"variante\": \"ALTERNATIVO\"}".formatted(novaPosicao)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.geracoes[0].logoPosicao").value(novaPosicao))
+				.andExpect(jsonPath("$.geracoes[0].logoTamanho").value(30))
+				.andExpect(jsonPath("$.geracoes[0].logoVariante").value("ALTERNATIVO"));
+		// A imagem gravada mudou: logo verde no canto novo e nada do vermelho no canto antigo
+		BufferedImage ajustada = imagemDa(base);
+		assertThat(new Color(ajustada.getRGB(xNovo, 205))).isEqualTo(Color.GREEN);
+		assertThat(new Color(ajustada.getRGB(xLogo(), yLogo()))).isNotEqualTo(Color.RED);
+
+		// Continua uma chamada só à IA externa
+		mvc.perform(get(URL + "/" + campanha + "/chamadas-api").header("Authorization", bearer(admin)))
+				.andExpect(jsonPath("$.length()").value(1));
+
+		// Depois de aprovada, a imagem fica fixa
+		mvc.perform(patch(URL + "/" + campanha + "/aprovar").header("Authorization", bearer(admin)))
+				.andExpect(status().isOk());
+		mvc.perform(patch(base + "/logo").header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"posicao\": \"%s\", \"tamanho\": 20, \"variante\": \"PRINCIPAL\"}".formatted(novaPosicao)))
+				.andExpect(status().isUnprocessableContent());
+	}
+
+	private BufferedImage imagemDa(String urlGeracao) throws Exception {
+		byte[] bytes = mvc.perform(get(urlGeracao + "/imagem").header("Authorization", bearer(admin)))
+				.andReturn().getResponse().getContentAsByteArray();
+		return ImageIO.read(new ByteArrayInputStream(bytes));
 	}
 
 	private void enviarFotoDoProduto(Color cor) throws Exception {

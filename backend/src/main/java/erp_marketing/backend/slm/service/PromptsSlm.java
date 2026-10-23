@@ -5,6 +5,7 @@ import java.util.List;
 import erp_marketing.backend.campanha.entity.CanalAlvo;
 import erp_marketing.backend.campanha.entity.FormatoCampanha;
 import erp_marketing.backend.campanha.entity.RedeSocialCampanha;
+import erp_marketing.backend.slm.dto.PropostaPromocao;
 import erp_marketing.backend.slm.service.DadosSlm.Confianca;
 
 /**
@@ -62,6 +63,12 @@ public final class PromptsSlm {
 
 	/** RF48: até 3 sugestões de campanha para a loja. */
 	public static String sugestoes(Confianca confianca, List<String> termosProibidos, String dadosJson) {
+		return sugestoes(confianca, termosProibidos, false, dadosJson);
+	}
+
+	/** @param comPromocao o Administrador quer saber, para cada sugestão, se vale fazer promoção do produto */
+	public static String sugestoes(Confianca confianca, List<String> termosProibidos, boolean comPromocao,
+			String dadosJson) {
 		return mensagem(dadosJson, """
 				Tarefa: sugira de 1 a 3 campanhas de marketing para a loja em "loja".
 				Regras:
@@ -73,14 +80,17 @@ public final class PromptsSlm {
 				6. %s
 				7. Os percentuais em vendasIdentificadas dizem quanto do perfil de clientes é confiável: abaixo \
 				de 30%%, dê menos peso a gênero e idade.
-				8. %s""".formatted(regraTermos(termosProibidos), regraConfiancaSugestoes(confianca),
-				REGRA_NOME_PRODUTO));
+				8. %s%s""".formatted(regraTermos(termosProibidos), regraConfiancaSugestoes(confianca),
+				REGRA_NOME_PRODUTO, comPromocao ? "\n9. promocaoRecomendada: true se uma promoção (desconto por "
+						+ "tempo limitado) ajudaria a vender o produto agora, false se não; motivoPromocao: uma "
+						+ "frase, com números dos dados (diasSemVenda, saldo, unidadesVendidas90Dias), dizendo por "
+						+ "quê. O sistema não sabe o custo do produto: não fale em margem nem lucro." : ""));
 	}
 
 	/** RF49: o briefing de uma campanha. */
 	public static String briefing(CanalAlvo canal, RedeSocialCampanha rede, FormatoCampanha formato,
 			Long produtoEscolhido, String nomeProdutoEscolhido, Confianca confianca, boolean dataSemHistorico,
-			String nomeData, List<String> termosProibidos, String dadosJson) {
+			String nomeData, List<String> termosProibidos, boolean comPromocao, String dadosJson) {
 		// Com o produto já escolhido, o nome vai escrito: citar o caminho do campo fez um modelo pequeno copiar
 		// "{produtosCandidatos.nome}" literalmente na mensagem
 		String regraMensagem = nomeProdutoEscolhido != null
@@ -101,7 +111,9 @@ public final class PromptsSlm {
 				3. tomVoz: aplique o tom de voz da marca (empresa.tomVoz e empresa.tomVozDescricao).
 				4. %s
 				5. Só fale de promoção, desconto ou preço promocional se o produto escolhido tiver \
-				precoPromocionalHoje. Se não tiver, não cite promoção, desconto, cupom nem percentual de desconto.
+				precoPromocionalHoje (promoção valendo hoje) ou promocaoAgendada (promoção que ainda vai começar: \
+				nesse caso, sempre informe a data de início, no formato dia/mês). Se não tiver nenhuma das duas, \
+				não cite promoção, desconto, cupom nem percentual de desconto.
 				6. promptImagem: até 3 frases descrevendo, em português, a imagem que uma IA de imagens deve \
 				criar a partir da FOTO do produto, que será enviada junto: cenário, luz, composição e as cores da \
 				marca (empresa.coresDaMarca), na proporção %s. Não peça logo: ele é aplicado depois pelo sistema. \
@@ -117,12 +129,30 @@ public final class PromptsSlm {
 				dado real que está nos dados (nome da plataforma, endereço da loja).
 				14. tituloImagem: o letreiro escrito em destaque na imagem, para chamar a atenção de quem passa \
 				pelo feed e levar à legenda. De 2 a 6 palavras em português, sem emojis, hashtags, preço, nome da \
-				empresa ou nome completo do produto.""".formatted(
+				empresa ou nome completo do produto.%s""".formatted(
 				nomeRede(rede), formato.name().toLowerCase(), proporcao(formato), nomeCanal(canal), regraData,
 				regraProduto, regraCanal(canal), regraTermos(termosProibidos), proporcao(formato),
 				regraAviso(confianca, dataSemHistorico), rede.name(), formato.name(), regraMensagem,
-				REGRA_NOME_PRODUTO));
+				REGRA_NOME_PRODUTO, comPromocao ? "\n15. " + REGRA_PROPOSTA_PROMOCAO : ""));
 	}
+
+	/**
+	 * A proposta de promoção, quando o Administrador pede. A SLM decide se vale, por quê, o percentual e quando;
+	 * o ERP transforma isso em preço e datas (PropostaPromocao.calculada). Os textos do post não citam a
+	 * proposta: ela só vale depois que o Administrador a aplicar no produto.
+	 */
+	private static final String REGRA_PROPOSTA_PROMOCAO = "promocao: o administrador quer saber se vale fazer uma "
+			+ "promoção deste produto para impulsionar as vendas. Analise os dados (diasSemVenda, saldo, "
+			+ "unidadesVendidas90Dias, os meses e dias fortes, a data comemorativa, se houver) e preencha: "
+			+ "recomendada (true ou false); motivo: até 2 frases, com números dos dados, dizendo por que fazer ou "
+			+ "não fazer a promoção; comoFazer: até 2 frases sobre como fazer (ex.: desconto por tempo limitado, "
+			+ "em que dias) e como divulgar; percentualDesconto: de " + PropostaPromocao.PERCENTUAL_MINIMO + " a "
+			+ PropostaPromocao.PERCENTUAL_MAXIMO + "; inicioEmDias: em quantos dias, a partir de hoje, a promoção "
+			+ "começa (0 = hoje; com data comemorativa, faça a promoção terminar na data); duracaoDias: de 1 a "
+			+ PropostaPromocao.MAXIMO_DIAS + ". Em motivo e comoFazer, não escreva datas nem preços: o sistema "
+			+ "calcula o preço e as datas a partir de percentualDesconto, inicioEmDias e duracaoDias. O sistema não "
+			+ "sabe o custo do produto: não fale em margem nem lucro. Os outros campos (mensagemPrincipal, tituloImagem, chamadaParaAcao, promptImagem) NÃO citam "
+			+ "esta promoção: ela só vale depois que o administrador aprovar.";
 
 	/**
 	 * Ao gerar de novo o briefing, o usuário pode dizer o que quer diferente ("fale com mães", "cite a Shopee").

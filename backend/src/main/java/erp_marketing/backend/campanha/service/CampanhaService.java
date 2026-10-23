@@ -1,7 +1,11 @@
 package erp_marketing.backend.campanha.service;
 
+import java.math.BigDecimal;
+import java.text.NumberFormat;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,6 +32,7 @@ import erp_marketing.backend.campanha.dto.CampanhaRequest;
 import erp_marketing.backend.campanha.dto.CampanhaResumo;
 import erp_marketing.backend.campanha.dto.EdicaoBriefingRequest;
 import erp_marketing.backend.campanha.dto.GeracaoResumo;
+import erp_marketing.backend.campanha.dto.PromocaoRequest;
 import erp_marketing.backend.campanha.dto.RegenerarBriefingRequest;
 import erp_marketing.backend.campanha.dto.ResultadoRotina;
 import erp_marketing.backend.campanha.dto.SugestoesRequest;
@@ -41,6 +46,7 @@ import erp_marketing.backend.campanha.entity.StatusCampanha;
 import erp_marketing.backend.campanha.repository.CampanhaGeracaoRepository;
 import erp_marketing.backend.campanha.repository.CampanhaRepository;
 import erp_marketing.backend.catalogo.entity.Categoria;
+import erp_marketing.backend.catalogo.entity.Produto;
 import erp_marketing.backend.catalogo.repository.CategoriaRepository;
 import erp_marketing.backend.catalogo.repository.ProdutoImagemRepository;
 import erp_marketing.backend.catalogo.repository.ProdutoRepository;
@@ -53,6 +59,7 @@ import erp_marketing.backend.loja.repository.LojaRepository;
 import erp_marketing.backend.slm.cliente.FalhaSlmException;
 import erp_marketing.backend.slm.dto.BriefingSlm;
 import erp_marketing.backend.slm.dto.ContextoSlmResumo;
+import erp_marketing.backend.slm.dto.PropostaPromocao;
 import erp_marketing.backend.slm.dto.SugestoesSlm;
 import erp_marketing.backend.slm.entity.FinalidadeContexto;
 import erp_marketing.backend.slm.repository.ContextoSlmRepository;
@@ -164,26 +171,31 @@ public class CampanhaService {
 				new Pedido(canal.name(), null, null, null, categoria == null ? null : categoria.getNome()),
 				candidatos, null);
 
+		boolean comPromocao = pedido.pedePromocao();
 		SlmService.Envio envio = new SlmService.Envio(FinalidadeContexto.SUGESTOES,
-				PromptsSlm.sugestoes(confianca, termos, slmService.json(dados)), EsquemasJson.sugestoes(),
-				dados.vendas().periodoInicio(), dados.vendas().periodoFim(), usuarioId, false);
-		return new PreparoSugestoes(new SugestoesRequest(loja.getId(), canal, pedido.categoriaId()), loja.getNome(),
-				confianca, candidatos, termos, envio);
+				PromptsSlm.sugestoes(confianca, termos, comPromocao, slmService.json(dados)),
+				EsquemasJson.sugestoes(comPromocao), dados.vendas().periodoInicio(), dados.vendas().periodoFim(),
+				usuarioId, false);
+		return new PreparoSugestoes(new SugestoesRequest(loja.getId(), canal, pedido.categoriaId(), comPromocao),
+				loja.getNome(), confianca, candidatos, termos, envio);
 	}
 
 	/** Parte demorada: envia à SLM e monta a resposta. */
 	public SugestoesResponse sugerir(PreparoSugestoes preparo) {
 		List<Candidato> candidatos = preparo.candidatos();
 		Confianca confianca = preparo.confianca();
+		boolean comPromocao = preparo.pedido().pedePromocao();
 		SlmService.Resultado<SugestoesSlm> resultado = slmService.enviar(preparo.envio(), SugestoesSlm.class,
-				s -> ValidadorRespostaSlm.validar(s, PreparadorBriefing.ids(candidatos), preparo.termos()));
+				s -> ValidadorRespostaSlm.validar(s, PreparadorBriefing.ids(candidatos), preparo.termos(),
+						comPromocao));
 
 		Map<Long, Candidato> porId = candidatos.stream().collect(Collectors.toMap(Candidato::id, Function.identity()));
 		List<SugestoesResponse.Sugestao> sugestoes = resultado.resposta().sugestoes().stream()
 				.map(s -> {
 					Candidato c = porId.get(s.produtoId());
 					return new SugestoesResponse.Sugestao(c.id(), c.nome(), c.categoria(), c.saldo(), c.parado(),
-							c.diasSemVenda(), s.publico(), s.objetivo(), s.justificativa());
+							c.diasSemVenda(), s.publico(), s.objetivo(), s.justificativa(),
+							comPromocao ? s.promocaoRecomendada() : null, comPromocao ? s.motivoPromocao() : null);
 				})
 				.toList();
 		return new SugestoesResponse(resultado.contexto().getId(), confianca.baixaConfianca(),
@@ -224,7 +236,8 @@ public class CampanhaService {
 		PreparadorBriefing.Preparo preparo = criacao.preparo();
 		SlmService.Resultado<BriefingSlm> resultado = slmService.enviar(preparo.envio(usuarioId), BriefingSlm.class,
 				preparo::validar);
-		BriefingSlm briefing = completarAviso(resultado.resposta(), preparo);
+		BriefingSlm briefing = preparo.completarPromocao(completarAviso(resultado.resposta(), preparo),
+				LocalDate.now());
 
 		return transacao.execute(status -> {
 			Campanha c = new Campanha();
@@ -265,7 +278,8 @@ public class CampanhaService {
 			FormatoCampanha formato = pedido != null && pedido.formato() != null ? pedido.formato() : c.getFormato();
 			return new CampanhaRequest(c.getLoja().getId(), c.getCanalAlvo(), rede, formato, c.getProduto().getId(),
 					c.getCategoria() == null ? null : c.getCategoria().getId(),
-					c.getDataComemorativa() == null ? null : c.getDataComemorativa().getId(), c.getOrigem());
+					c.getDataComemorativa() == null ? null : c.getDataComemorativa().getId(), c.getOrigem(),
+					pedido != null && pedido.pedePromocao());
 		});
 		String instrucoes = pedido == null ? null : pedido.instrucoes();
 		return new PreparoNovoBriefing(id, original, preparador.preparar(original).comInstrucoes(instrucoes),
@@ -278,7 +292,8 @@ public class CampanhaService {
 		CampanhaRequest original = novo.original();
 		SlmService.Resultado<BriefingSlm> resultado = slmService.enviar(preparo.envio(novo.usuarioId()),
 				BriefingSlm.class, preparo::validar);
-		BriefingSlm briefing = completarAviso(resultado.resposta(), preparo);
+		BriefingSlm briefing = preparo.completarPromocao(completarAviso(resultado.resposta(), preparo),
+				LocalDate.now());
 
 		transacao.executeWithoutResult(status -> {
 			Campanha c = obter(novo.campanhaId());
@@ -307,7 +322,7 @@ public class CampanhaService {
 		BriefingSlm editado = new BriefingSlm(atual.produtoId(), edicao.publico().strip(), edicao.objetivo().strip(),
 				edicao.tomVoz().strip(), edicao.mensagemPrincipal().strip(), edicao.chamadaParaAcao().strip(),
 				atual.redeSocial(), atual.formato(), edicao.promptImagem().strip(), atual.justificativa(),
-				atual.avisoDados(), semTextoViraNulo(edicao.tituloImagem()));
+				atual.avisoDados(), semTextoViraNulo(edicao.tituloImagem()), atual.promocao());
 
 		String textos = String.join("\n", editado.publico(), editado.objetivo(), editado.tomVoz(),
 				editado.mensagemPrincipal(), editado.chamadaParaAcao(), editado.promptImagem(),
@@ -319,12 +334,57 @@ public class CampanhaService {
 		}
 		String divulgado = String.join("\n", editado.mensagemPrincipal(), editado.chamadaParaAcao(),
 				editado.promptImagem(), Objects.toString(editado.tituloImagem(), ""));
-		if (!c.getProduto().emPromocaoEm(LocalDate.now()) && ValidadorRespostaSlm.citaPromocao(divulgado)) {
-			throw new NegocioException("O produto não está em promoção hoje, então a mensagem, a chamada para ação, "
-					+ "o letreiro e a descrição da imagem não podem citar promoção, desconto nem cupom (RN12).");
+		String problemaPromocao = GeracaoConteudoService.problemaPromocao(divulgado, c.getProduto());
+		if (problemaPromocao != null) {
+			throw new NegocioException("Na mensagem, na chamada para ação, no letreiro ou na descrição da imagem, "
+					+ problemaPromocao + " (RN12).");
 		}
 		c.setBriefing(slmService.json(editado));
 		return detalhar(id);
+	}
+
+	/**
+	 * Grava no produto a promoção que o Administrador revisou a partir da proposta da IA (ou escreveu ele mesmo).
+	 * A promoção vira a do produto: a venda passa a usar o preço promocional no período e a IA externa anuncia a
+	 * promoção (com as datas, se ela ainda não começou, RN12). O produto tem uma promoção por vez: esta substitui
+	 * a anterior. A campanha guarda o que foi aplicado, ao lado da proposta, para comparar no artigo.
+	 */
+	@Transactional
+	public CampanhaDetalhe aplicarPromocao(Long id, PromocaoRequest pedido) {
+		Campanha c = obter(id);
+		if (!briefingAlteravel(c)) {
+			throw new NegocioException("Só é possível aplicar a promoção de uma campanha em rascunho ou gerada.");
+		}
+		Produto produto = c.getProduto();
+		if (pedido.inicio().isBefore(LocalDate.now())) {
+			throw new NegocioException("A promoção não pode começar antes de hoje.");
+		}
+		if (pedido.fim().isBefore(pedido.inicio())) {
+			throw new NegocioException("O último dia da promoção não pode ser antes do primeiro.");
+		}
+		if (pedido.precoPromocional().compareTo(produto.getPreco()) >= 0) {
+			throw new NegocioException("O preço promocional (" + reais(pedido.precoPromocional())
+					+ ") precisa ser menor que o preço normal do produto (" + reais(produto.getPreco()) + ").");
+		}
+		produto.setPrecoPromocional(pedido.precoPromocional());
+		produto.setPromocaoInicio(pedido.inicio());
+		produto.setPromocaoFim(pedido.fim());
+
+		BriefingSlm briefing = slmService.ler(c.getBriefing(), BriefingSlm.class);
+		if (briefing != null) {
+			PropostaPromocao proposta = briefing.promocao() != null ? briefing.promocao()
+					: new PropostaPromocao(null, null, null, null, null, null, null, null, null, null);
+			PropostaPromocao.Aplicada aplicada = new PropostaPromocao.Aplicada(pedido.precoPromocional(),
+					pedido.inicio(), pedido.fim(), LocalDateTime.now());
+			c.setBriefing(slmService.json(briefing.comPromocao(proposta.comAplicada(aplicada))));
+		}
+		log.info("Promoção aplicada ao produto {} pela campanha {}: {} de {} a {}.", produto.getId(), id,
+				pedido.precoPromocional(), pedido.inicio(), pedido.fim());
+		return detalhar(id);
+	}
+
+	private static String reais(BigDecimal valor) {
+		return NumberFormat.getCurrencyInstance(Locale.of("pt", "BR")).format(valor);
 	}
 
 	/**
@@ -425,7 +485,8 @@ public class CampanhaService {
 				termosNaLegenda, GeracaoConteudoService.promocaoForaDoPeriodo(legenda, c.getProduto()), geracoes,
 				c.getAprovadaEm(), c.getAprovadaPor() == null ? null : c.getAprovadaPor().getNome(),
 				produtoImagemRepository.existsByProdutoIdAndPrincipalTrue(c.getProduto().getId()),
-				empresaRepository.temLogo());
+				empresaRepository.temLogo(), c.getProduto().getPreco(), c.getProduto().getPrecoPromocional(),
+				c.getProduto().getPromocaoInicio(), c.getProduto().getPromocaoFim());
 	}
 
 	// ------------------------------------------------------------------ RF44: rotina das datas comemorativas
@@ -464,7 +525,7 @@ public class CampanhaService {
 		}
 		CampanhaRequest pedido = new CampanhaRequest(loja.getId(), CanalAlvo.padraoPara(loja.getTipo()),
 				RedeSocialCampanha.INSTAGRAM, FormatoCampanha.FEED, null, null, dataId,
-				OrigemCampanha.DATA_COMEMORATIVA);
+				OrigemCampanha.DATA_COMEMORATIVA, false);
 		try {
 			Long campanhaId = concluirCriacao(prepararCriacao(pedido, adminId, o));
 			log.info("Rotina das datas comemorativas: campanha {} criada para {} na loja {}.", campanhaId, nome,
