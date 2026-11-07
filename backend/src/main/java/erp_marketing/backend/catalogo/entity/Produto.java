@@ -73,6 +73,11 @@ public class Produto {
 				&& !data.isAfter(promocaoFim);
 	}
 
+	/** RN12, RN26: o preço que vale na data: o promocional dentro do período da promoção, o normal fora dele. */
+	public BigDecimal precoEm(LocalDate data) {
+		return emPromocaoEm(data) ? precoPromocional : preco;
+	}
+
 	/**
 	 * RN12, promoção agendada: o início da promoção que ainda não começou na data, ou nulo se não houver.
 	 * A campanha pode anunciá-la antes, sempre com a data de início.

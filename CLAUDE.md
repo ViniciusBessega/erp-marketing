@@ -107,6 +107,7 @@ Traduza violações de constraint (`DataIntegrityViolationException`) em mensage
 - Não excluir categoria com produtos ou subcategorias; produto/cliente com vendas só podem ser desativados (RN09, RN10). Prefira sempre **desativar** (`ativo = false`).
 - Registro de venda, baixa de estoque e movimentações na **mesma transação** (`@Transactional`); cancelamento devolve o estoque na mesma transação (RF24). Venda com saldo insuficiente é recusada (RN18) com mensagem clara (não só pelo CHECK).
 - `venda.total = Σ (quantidade × preco_unitario − desconto)` dos itens, calculado no back (RF32). `desconto` é valor em R$ sobre a linha inteira.
+- `item_venda.preco_unitario` é sempre o preço do produto **na data da venda**: o promocional dentro do período da promoção, o normal fora dele (RN12, RN26). O back recusa outro valor; abatimento vai no `desconto`. A importação CSV de vendas antigas não passa por essa regra (o preço histórico pode ter sido outro).
 - Produto da campanha precisa ter saldo na loja-alvo e, se a campanha foi por categoria, pertencer a ela (RN19, RN24).
 - Legenda com termo proibido bloqueia a aprovação (RN21), comparação sem diferenciar maiúsculas e acentos.
 - Só uma `campanha_geracao` com `selecionada = true`; ao selecionar outra, desmarcar a anterior na mesma transação.
@@ -162,7 +163,7 @@ Traduza violações de constraint (`DataIntegrityViolationException`) em mensage
 ### IA externa
 
 - Interface no código (ex.: `GeradorConteudoExterno`) com uma implementação por provedor (RNF12). **Implemente primeiro um gerador falso** (devolve uma imagem de placeholder e uma legenda fixa), para desenvolver sem chave de API. O provedor real ainda não foi escolhido; ele precisa aceitar a **foto do produto como imagem de referência** (edição de imagem), para não inventar o produto.
-- Envio (RF52): briefing, cores da marca, proporção conforme o formato (FEED 1:1, STORIES 9:16 — RN30), imagem principal do produto em base64 com MIME. Só isso (RN13).
+- Envio (RF52): prompt com o briefing, as cores da marca e, em promoção, os textos exatos da etiqueta de oferta; proporção conforme o formato (FEED 4:5, STORIES 9:16 — RN30); imagem principal do produto e logo da empresa (e o logo alternativo, se houver) em base64 com MIME, cada imagem marcada por um rótulo (`[FOTO DO PRODUTO]`, `[LOGO DA EMPRESA]`). Só isso (RN13).
 - Timeout, até 2 novas tentativas e mensagem clara; o briefing gerado nunca se perde (RNF10).
 - Toda chamada, com sucesso ou erro, vira uma linha em `chamada_api_externa` com a duração (RF58). Só a chamada bem-sucedida gera `campanha_geracao`.
 - Produto sem imagem principal: gera só a legenda (RN11).
@@ -171,7 +172,7 @@ Traduza violações de constraint (`DataIntegrityViolationException`) em mensage
 
 - Formatos aceitos: JPEG, PNG, WebP, até 5 MB (RNF08). Validar lendo com `ImageIO` (o plugin TwelveMonkeys habilita WebP); não confiar só no `Content-Type` enviado.
 - Redimensionar antes de enviar à API (RNF08) com Java2D.
-- **Logo** (RF11, RN20): o sistema sobrepõe o logo original (`empresa.logo`) sobre a imagem devolvida pela IA, na `configuracao.posicao_logo`, com Java2D. Nunca pedir à IA que desenhe o logo. A imagem gravada em `campanha_geracao.imagem` já está com o logo.
+- **Logo e etiqueta de oferta** (RF11, RN20, RN12): o logo original (`empresa.logo`, redimensionado para no máximo 512 px) vai junto para a IA, que o compõe na arte **sem alterar** (só redimensiona), de preferência no canto de `configuracao.posicao_logo`. Com logo alternativo, a IA usa a versão de maior contraste. Em promoção, a IA desenha uma etiqueta de oferta no estilo do varejo atual com os textos montados pelo sistema (percentual, "De" riscado, "Por", período). O sistema não sobrepõe nada depois: colado por cima, o logo ou a etiqueta cobriam o produto. As colunas de ajuste de logo da V7 em `campanha_geracao` não são mais usadas.
 
 ## 6. Datas comemorativas e análises
 
@@ -225,7 +226,7 @@ int dia = ((h + l - 7 * m + 114) % 31) + 1;
 
 Implemente em fatias verticais (back + front + testes de cada uma), nesta ordem. Ao terminar cada etapa, pare e mostre ao desenvolvedor o que foi feito antes de seguir.
 
-1. **Base**: entidades e repositórios do domínio 1, segurança JWT, admin inicial, tratamento de erros, configurações, dados da empresa e identidade visual (RF01–RF11, sem a sobreposição do logo).
+1. **Base**: entidades e repositórios do domínio 1, segurança JWT, admin inicial, tratamento de erros, configurações, dados da empresa e identidade visual (RF01–RF11, sem a composição do logo).
 2. **Catálogo e estoque**: lojas e plataformas, categorias em árvore, produtos e imagens, estoque e movimentações (RF12–RF26).
 3. **Clientes e vendas**: clientes, LGPD, vendas com baixa/devolução de estoque, cancelamento, filtros (RF27–RF34).
 4. **Importação CSV** com validação por linha e confirmação (RF35, RF36).
@@ -271,7 +272,7 @@ Financeiro, fiscal (NF-e), estoque avançado (lotes, validade, custo médio, inv
 | RF08 | Cadastrar o logo da empresa, armazenado no banco (BYTEA) com o tipo MIME. |
 | RF09 | Cadastrar as cores da marca em hexadecimal, cada uma com seu papel (primária, secundária, destaque). |
 | RF10 | Definir o tom de voz (padrão pré-definido mais descrição livre), o slogan e os termos proibidos da marca. |
-| RF11 | Aplicar o logo original sobre a imagem gerada pela IA externa, na posição configurada, sem pedir à IA que desenhe o logo. |
+| RF11 | Enviar o logo original à IA externa para ser composto na imagem sem alteração (só redimensionado), de preferência na posição configurada. |
 | RF12 | Cadastrar, editar e desativar lojas. |
 | RF13 | Definir o tipo da loja: só física, só online ou mista. |
 | RF14 | Para loja física ou mista, registrar endereço completo e horário de funcionamento. |
@@ -291,7 +292,7 @@ Financeiro, fiscal (NF-e), estoque avançado (lotes, validade, custo médio, inv
 | RF28 | Registrar o consentimento LGPD do cliente (aceite e data) para uso dos dados em análises de marketing. |
 | RF29 | Registrar a revogação do consentimento LGPD (data), a pedido do cliente, a qualquer momento. |
 | RF30 | Anonimizar os dados pessoais de um cliente a pedido do titular, mantendo as vendas dele no histórico como anônimas. |
-| RF31 | Registrar venda com data e hora, loja, canal (balcão ou online; se online, a plataforma), forma de pagamento (dinheiro, Pix, débito, crédito, boleto, outro), cliente (opcional) e itens (produto, quantidade, preço unitário praticado e desconto). |
+| RF31 | Registrar venda com data e hora, loja, canal (balcão ou online; se online, a plataforma), forma de pagamento (dinheiro, Pix, débito, crédito, boleto, outro), cliente (opcional) e itens (produto, quantidade, preço unitário do cadastro na data da venda e desconto). |
 | RF32 | Calcular automaticamente o total da venda. |
 | RF33 | Cancelar venda, mantendo o registro com status cancelada. |
 | RF34 | Listar e filtrar vendas por período, loja, canal, forma de pagamento, cliente e produto. |
@@ -312,8 +313,8 @@ Financeiro, fiscal (NF-e), estoque avançado (lotes, validade, custo médio, inv
 | RF49 | Gerar o briefing da campanha: produto principal, público, objetivo, tom de voz da marca, chamada para ação compatível com o canal-alvo, rede social e formato, e prompt para a IA externa, respeitando os termos proibidos. |
 | RF50 | Permitir ao usuário escolher loja, canal-alvo (em loja mista: balcão, online ou ambos), rede social (Instagram ou Facebook) e formato (feed ou stories) e, opcionalmente, um produto ou uma categoria. Com categoria, a SLM escolhe o produto principal pela análise dos dados; sem escolha, a SLM sugere. |
 | RF51 | Usar campanhas aprovadas, legendas editadas pelo usuário e resultados medidos de campanhas anteriores como exemplos no contexto da SLM. |
-| RF52 | Enviar à IA externa o briefing, as cores da marca, a proporção da imagem conforme o formato e a imagem principal do produto em base64, com o tipo MIME. |
-| RF53 | Receber e armazenar a imagem gerada (já com o logo aplicado) e a legenda. |
+| RF52 | Enviar à IA externa o briefing, as cores da marca, a proporção da imagem conforme o formato, a imagem principal do produto e o logo da empresa em base64, com o tipo MIME. |
+| RF53 | Receber e armazenar a imagem gerada (já com o logo composto pela IA) e a legenda. |
 | RF54 | Permitir ao usuário revisar, editar a legenda, regenerar ou descartar o resultado. |
 | RF55 | Aprovar campanha, alterando o status para aprovada. |
 | RF56 | Baixar a imagem e copiar a legenda da campanha aprovada para publicação manual. |
@@ -338,15 +339,15 @@ Financeiro, fiscal (NF-e), estoque avançado (lotes, validade, custo médio, inv
 | RN09 | Não é possível excluir categoria com produtos ou subcategorias vinculadas, apenas desativar. |
 | RN10 | Produtos e clientes com vendas registradas não podem ser excluídos, apenas desativados. |
 | RN11 | Só é possível gerar imagem para produto com imagem principal cadastrada. Sem imagem, a campanha gera apenas a legenda. |
-| RN12 | Preço promocional só vale dentro do período da promoção. Fora dele, a legenda não pode citar promoção. |
-| RN13 | Para a IA externa vão apenas o briefing agregado, os dados e as cores da empresa, os dados do produto e a imagem do produto. Nenhum dado pessoal de cliente sai do servidor. |
+| RN12 | Preço promocional só vale dentro do período da promoção. Fora dele, a venda usa o preço normal e a legenda não pode citar promoção. |
+| RN13 | Para a IA externa vão apenas o briefing agregado, os dados, as cores e o logo da empresa, os dados do produto e a imagem do produto. Nenhum dado pessoal de cliente sai do servidor. |
 | RN14 | Nenhuma campanha é publicada ou considerada final sem aprovação de um Administrador. |
 | RN15 | Com volume de vendas baixo para análise confiável (abaixo do mínimo configurado), a SLM informa a baixa confiança na sugestão. |
 | RN16 | O canal da venda deve ser compatível com o tipo da loja: loja só física registra apenas balcão; só online, apenas online; mista, ambos. |
 | RN17 | Em loja mista, o estoque é único e compartilhado entre o balcão e todas as plataformas online. |
 | RN18 | Não é possível registrar venda com saldo de estoque insuficiente. |
 | RN19 | Produto sem saldo na loja-alvo não pode ser sugerido nem usado em campanha. |
-| RN20 | O logo nunca é desenhado pela IA externa: é sempre sobreposto pelo sistema a partir da imagem original. |
+| RN20 | O logo nunca é inventado ou redesenhado pela IA externa: o sistema envia o logo original e a IA só o encaixa e redimensiona na arte. |
 | RN21 | A legenda não pode conter termos proibidos da marca; o sistema valida e impede a aprovação enquanto houver algum. |
 | RN22 | As datas comemorativas são calculadas pelo ERP, nunca pela SLM. A SLM decide o que fazer em cada data; o ERP decide quando. |
 | RN23 | Sem histórico de vendas da data no ano anterior, a SLM sugere a campanha só com o conhecimento do fine-tuning e informa que não há dados próprios da empresa para aquela data. |
@@ -356,7 +357,7 @@ Financeiro, fiscal (NF-e), estoque avançado (lotes, validade, custo médio, inv
 | RN27 | O resultado só é medido para campanhas publicadas e indica associação, não causalidade: outros fatores podem influenciar as vendas no período. |
 | RN28 | Revogado o consentimento, nenhuma venda do cliente entra mais nas análises de "quem"; as vendas continuam nas análises de "o quê e quando" como anônimas. |
 | RN29 | Somente o Administrador acessa a tela de configurações. |
-| RN30 | A proporção da imagem segue o formato: feed 1:1 e stories 9:16. |
+| RN30 | A proporção da imagem segue o formato: feed 4:5 e stories 9:16. |
 
 ### Requisitos não funcionais
 

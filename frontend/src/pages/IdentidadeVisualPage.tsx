@@ -160,7 +160,7 @@ export function IdentidadeVisualPage() {
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ my: 2 }}>
         <CampoLogo
           titulo="Logo principal"
-          descricao="PNG, JPEG ou WebP, até 5 MB. O sistema aplica o logo sobre as imagens geradas."
+          descricao="PNG, JPEG ou WebP, até 5 MB. O logo original vai junto para a IA, que o encaixa na arte sem redesenhar. Prefira PNG com fundo transparente."
           url={logoUrl}
           enviando={logo.isPending}
           aoEnviar={(arquivo) => logo.mutate({ arquivo, variante: 'PRINCIPAL' })}
@@ -169,7 +169,7 @@ export function IdentidadeVisualPage() {
         />
         <CampoLogo
           titulo="Logo em outra cor (opcional)"
-          descricao="Ex.: versão branca, para fundos escuros. Na campanha, você troca entre os dois para ver qual aparece melhor."
+          descricao="Ex.: versão branca, para fundos escuros. A IA recebe as duas versões e usa a que tiver mais contraste com a arte."
           url={logoAlternativoUrl}
           enviando={logo.isPending}
           aoEnviar={(arquivo) => logo.mutate({ arquivo, variante: 'ALTERNATIVO' })}

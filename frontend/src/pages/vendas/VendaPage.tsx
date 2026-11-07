@@ -17,6 +17,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { mensagemDeErro } from '../../api/erros'
 import { buscarVenda, cancelarVenda } from '../../api/vendas'
@@ -89,6 +90,10 @@ export function VendaPage() {
             Cancelar venda
           </Button>
         )}
+        {/* Atalho para registrar a próxima venda sem voltar à lista */}
+        <Button component={RouterLink} to="/vendas/nova" variant="contained" startIcon={<AddIcon />}>
+          Nova venda
+        </Button>
       </Stack>
 
       {cancelada && (

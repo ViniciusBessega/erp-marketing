@@ -47,7 +47,7 @@ class AnaliseIntegrationTest extends TesteIntegracaoBase {
 		loja = id(resposta);
 		plataforma = ((Number) JsonPath.read(resposta, "$.plataformas[0].id")).longValue();
 		long categoria = criarCategoria(admin, unico("Papelaria"), null);
-		produto = criarProduto(admin, categoria, unico("Caderno"));
+		produto = criarProduto(admin, categoria, unico("Caderno"), "10.00");
 		darEntrada(admin, produto, loja, 100);
 	}
 
@@ -58,7 +58,7 @@ class AnaliseIntegrationTest extends TesteIntegracaoBase {
 		consentir(cliente);
 
 		vender(null, "BALCAO", "PIX", 2, "10.00", quando);            // anônima
-		vender(cliente, "ONLINE", "CREDITO", 1, "30.00", quando);     // identificada, online
+		vender(cliente, "ONLINE", "CREDITO", 3, "10.00", quando);     // identificada, online
 		long cancelada = vender(null, "BALCAO", "DINHEIRO", 5, "10.00", quando);
 		mvc.perform(post("/api/vendas/%d/cancelar".formatted(cancelada)).header("Authorization", bearer(admin)))
 				.andExpect(status().isOk());
@@ -66,11 +66,11 @@ class AnaliseIntegrationTest extends TesteIntegracaoBase {
 		analise("vendas")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.resumo.vendas").value(2))
-				.andExpect(jsonPath("$.resumo.quantidade").value(3))
+				.andExpect(jsonPath("$.resumo.quantidade").value(5))
 				.andExpect(jsonPath("$.resumo.receita").value(50.00))
 				.andExpect(jsonPath("$.resumo.ticketMedio").value(25.00))
 				.andExpect(jsonPath("$.produtos[0].id").value((int) produto))
-				.andExpect(jsonPath("$.produtos[0].quantidade").value(3))
+				.andExpect(jsonPath("$.produtos[0].quantidade").value(5))
 				.andExpect(jsonPath("$.horas[14].vendas").value(2))
 				.andExpect(jsonPath("$.horas.length()").value(24))
 				.andExpect(jsonPath("$.diasSemana.length()").value(7))

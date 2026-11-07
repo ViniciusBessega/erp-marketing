@@ -15,7 +15,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * @param chamadaParaAcao   chamada para ação compatível com o canal-alvo (RN02)
  * @param redeSocial        INSTAGRAM ou FACEBOOK (igual ao pedido)
  * @param formato           FEED ou STORIES (igual ao pedido)
- * @param promptImagem      prompt para a IA externa gerar a imagem a partir da foto do produto, sem logo (RN20)
+ * @param promptImagem      prompt para a IA externa gerar a imagem a partir da foto do produto (o logo vai à parte, RN20)
  * @param justificativa     por que esta campanha, com base nos dados
  * @param avisoDados        baixa confiança (RN15) ou falta de histórico da data (RN23); vazio se não houver
  * @param tituloImagem      frase curta de impacto que a IA externa escreve na imagem (o "letreiro" do post).

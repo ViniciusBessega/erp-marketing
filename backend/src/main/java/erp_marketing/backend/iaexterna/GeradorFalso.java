@@ -25,9 +25,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * IA externa falsa (provedor "falso", o padrão): não chama a internet. Desenha com Java2D um placeholder na
- * proporção pedida, com a foto do produto no centro, a primeira cor do prompt no fundo e o letreiro pedido no
- * alto (como o Gemini escreveria), e devolve uma legenda
- * fixa. Serve para desenvolver e testar sem chave de API.
+ * proporção pedida, com a foto do produto no centro, a primeira cor do prompt no fundo, o letreiro pedido no
+ * alto e o logo enviado no canto preferido (como o Gemini comporia), e devolve uma legenda fixa. Serve para
+ * desenvolver e testar sem chave de API.
  * <p>
  * Com app.ia-externa.falso.simular, imita uma falha do Gemini, lançando exatamente a mesma
  * {@link FalhaIaExternaException} (mesma mensagem e mesma flag de passageira) que o {@link GeradorGemini} lançaria.
@@ -42,6 +42,11 @@ public class GeradorFalso implements GeradorConteudoExterno {
 	private static final Pattern COR_HEX = Pattern.compile("#[0-9A-Fa-f]{6}");
 	/** O letreiro que o PromptIaExterna pede para escrever na imagem (entre aspas, depois desta frase). */
 	private static final Pattern LETREIRO = Pattern.compile("exatamente este letreiro em português: \"([^\"]+)\"");
+	/** O canto preferido para o logo, que o PromptIaExterna informa. */
+	private static final Pattern CANTO_LOGO = Pattern.compile("De preferência no canto (superior|inferior) (esquerdo|direito)");
+	/** Logo do placeholder: cabe num quadrado de 20% da largura, a 4% das bordas. */
+	static final double TAMANHO_LOGO = 0.20;
+	static final double MARGEM_LOGO = 0.04;
 	/** Na simulação de tempo esgotado, espera um pouco (e não os 90 s) para o teste no navegador não demorar. */
 	private static final long ESPERA_TIMEOUT_SIMULADO_MS = 2000;
 
@@ -98,10 +103,10 @@ public class GeradorFalso implements GeradorConteudoExterno {
 		return new ConteudoGerado(LEGENDA, placeholder(pedido), MediaType.IMAGE_PNG_VALUE);
 	}
 
-	/** 1080 x 1080 (feed) ou 1080 x 1920 (stories), com a foto do produto ocupando até 70% da largura. */
+	/** 1080 x 1350 (feed, 4:5) ou 1080 x 1920 (stories, 9:16), com a foto do produto ocupando até 70% da largura. */
 	private static byte[] placeholder(PedidoConteudo pedido) {
 		int largura = 1080;
-		int altura = "9:16".equals(pedido.proporcao()) ? 1920 : 1080;
+		int altura = "9:16".equals(pedido.proporcao()) ? 1920 : 1350;
 		BufferedImage imagem = new BufferedImage(largura, altura, BufferedImage.TYPE_INT_RGB);
 		Graphics2D g = imagem.createGraphics();
 		try {
@@ -133,6 +138,9 @@ public class GeradorFalso implements GeradorConteudoExterno {
 			String letreiro = letreiro(pedido.prompt());
 			if (letreiro != null) {
 				desenharLetreiro(g, letreiro, largura, altura);
+			}
+			if (pedido.logo() != null) {
+				desenharLogo(g, ImageIO.read(new ByteArrayInputStream(pedido.logo())), pedido.prompt(), largura, altura);
 			}
 
 			ByteArrayOutputStream saida = new ByteArrayOutputStream();
@@ -181,6 +189,25 @@ public class GeradorFalso implements GeradorConteudoExterno {
 		g.setColor(Color.WHITE);
 		g.drawString(texto, x + 40, y + 16 + medidas.getAscent());
 		g.setTransform(original);
+	}
+
+	/**
+	 * O logo enviado, sem alterar, cabendo num quadrado de 20% da largura, no canto que o prompt prefere (sem
+	 * canto no prompt, no inferior direito).
+	 */
+	private static void desenharLogo(Graphics2D g, BufferedImage logo, String prompt, int largura, int altura) {
+		Matcher m = CANTO_LOGO.matcher(prompt == null ? "" : prompt);
+		boolean achou = m.find();
+		boolean emCima = achou && m.group(1).equals("superior");
+		boolean aEsquerda = achou && m.group(2).equals("esquerdo");
+		double limite = largura * TAMANHO_LOGO;
+		double escala = Math.min(limite / logo.getWidth(), limite / logo.getHeight());
+		int w = (int) Math.round(logo.getWidth() * escala);
+		int h = (int) Math.round(logo.getHeight() * escala);
+		int margem = (int) Math.round(largura * MARGEM_LOGO);
+		int x = aEsquerda ? margem : largura - w - margem;
+		int y = emCima ? margem : altura - h - margem;
+		g.drawImage(logo, x, y, w, h, null);
 	}
 
 	/** A primeira cor #RRGGBB do prompt (a primária da marca); sem cor, cinza. */

@@ -63,11 +63,14 @@ class GeradorGeminiTest {
 	}
 
 	@Test
-	void enviaPromptEFotoComAProporcaoEAChaveSoNoHeader() throws Exception {
+	void enviaPromptFotoELogosComAProporcaoEAChaveSoNoHeader() throws Exception {
 		corpoResposta = sucesso("Legenda do Gemini", png());
 		byte[] foto = png();
+		byte[] logo = png();
+		byte[] logoAlternativo = png();
 
-		ConteudoGerado conteudo = gerador(CHAVE, 5).gerar(new PedidoConteudo("Crie o post", "9:16", foto, "image/png"));
+		ConteudoGerado conteudo = gerador(CHAVE, 5).gerar(
+				new PedidoConteudo("Crie o post", "9:16", foto, "image/png", logo, logoAlternativo));
 
 		Recebido r = recebido.get();
 		assertThat(r.metodo()).isEqualTo("POST");
@@ -77,8 +80,16 @@ class GeradorGeminiTest {
 		JsonNode corpo = json.readTree(r.corpo());
 		JsonNode partes = corpo.path("contents").path(0).path("parts");
 		assertThat(partes.path(0).path("text").asString()).isEqualTo("Crie o post");
-		assertThat(partes.path(1).path("inlineData").path("mimeType").asString()).isEqualTo("image/png");
-		assertThat(Base64.getDecoder().decode(partes.path(1).path("inlineData").path("data").asString())).isEqualTo(foto);
+		// Cada imagem vai depois do seu rótulo, que é como o prompt se refere a ela
+		assertThat(partes.size()).isEqualTo(7);
+		assertThat(partes.path(1).path("text").asString()).isEqualTo("[FOTO DO PRODUTO]");
+		assertThat(partes.path(2).path("inlineData").path("mimeType").asString()).isEqualTo("image/png");
+		assertThat(Base64.getDecoder().decode(partes.path(2).path("inlineData").path("data").asString())).isEqualTo(foto);
+		assertThat(partes.path(3).path("text").asString()).isEqualTo("[LOGO DA EMPRESA]");
+		assertThat(Base64.getDecoder().decode(partes.path(4).path("inlineData").path("data").asString())).isEqualTo(logo);
+		assertThat(partes.path(5).path("text").asString()).isEqualTo("[LOGO DA EMPRESA, VERSÃO ALTERNATIVA]");
+		assertThat(Base64.getDecoder().decode(partes.path(6).path("inlineData").path("data").asString()))
+				.isEqualTo(logoAlternativo);
 		assertThat(corpo.path("generationConfig").path("responseModalities").toString()).isEqualTo("[\"TEXT\",\"IMAGE\"]");
 		assertThat(corpo.path("generationConfig").path("imageConfig").path("aspectRatio").asString()).isEqualTo("9:16");
 
@@ -92,7 +103,7 @@ class GeradorGeminiTest {
 		corpoResposta = """
 				{"candidates": [{"content": {"parts": [{"text": "Só a legenda"}]}, "finishReason": "STOP"}]}""";
 
-		ConteudoGerado conteudo = gerador(CHAVE, 5).gerar(new PedidoConteudo("Crie o post", "1:1", null, null));
+		ConteudoGerado conteudo = gerador(CHAVE, 5).gerar(new PedidoConteudo("Crie o post", "4:5", null, null));
 
 		JsonNode corpo = json.readTree(recebido.get().corpo());
 		assertThat(corpo.path("contents").path(0).path("parts").size()).isEqualTo(1);
@@ -245,7 +256,7 @@ class GeradorGeminiTest {
 	}
 
 	private static PedidoConteudo comFoto() throws IOException {
-		return new PedidoConteudo("Crie o post", "1:1", png(), "image/png");
+		return new PedidoConteudo("Crie o post", "4:5", png(), "image/png");
 	}
 
 	/** Resposta de sucesso do generateContent, com um pensamento interno que deve ser ignorado. */

@@ -23,6 +23,8 @@ import com.jayway.jsonpath.JsonPath;
  */
 @SpringBootTest(properties = { "app.jwt.secret=segredo-somente-para-testes-com-mais-de-32-caracteres",
 		"app.slm.carga-inicial-automatica=false",
+		// O .env da raiz (lido em dev) pode trocar a senha do admin inicial; nos testes ela é sempre a padrão
+		"app.admin.login=admin", "app.admin.senha=admin123",
 		// A IA externa é a falsa (padrão); as novas tentativas não precisam esperar segundos nos testes
 		"app.ia-externa.provedor=falso", "app.ia-externa.espera-nova-tentativa-ms=10" })
 @AutoConfigureMockMvc
@@ -83,11 +85,19 @@ public abstract class TesteIntegracaoBase {
 				""".formatted(nome, paiId));
 	}
 
-	/** Cria um produto sem promoção e devolve o id. */
+	/** Cria um produto sem promoção, a R$ 99,90, e devolve o id. */
 	protected long criarProduto(String tokenAdmin, long categoriaId, String nome) throws Exception {
+		return criarProduto(tokenAdmin, categoriaId, nome, "99.90");
+	}
+
+	/**
+	 * Cria um produto sem promoção com o preço informado e devolve o id. A venda tem de usar esse preço (RN12): o
+	 * preço unitário é sempre o do produto na data da venda.
+	 */
+	protected long criarProduto(String tokenAdmin, long categoriaId, String nome, String preco) throws Exception {
 		return criar(tokenAdmin, "/api/produtos", """
-				{"categoriaId": %d, "nome": "%s", "preco": 99.90}
-				""".formatted(categoriaId, nome));
+				{"categoriaId": %d, "nome": "%s", "preco": %s}
+				""".formatted(categoriaId, nome, preco));
 	}
 
 	/** Cria um cliente só com o nome e devolve o id. */

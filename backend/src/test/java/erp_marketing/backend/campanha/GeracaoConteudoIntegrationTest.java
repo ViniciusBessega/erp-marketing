@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -20,6 +19,8 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 import javax.imageio.ImageIO;
 
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -40,7 +42,7 @@ import erp_marketing.backend.iaexterna.SimulacaoFalso;
 import erp_marketing.backend.slm.ModeloLinguagemFalso;
 
 /**
- * Etapa 8 com a IA externa falsa (GeradorFalso): gerar, logo, revisar, aprovar, baixar e o registro das chamadas
+ * Etapa 8 com a IA externa falsa (GeradorFalso): gerar (com o logo enviado à IA), revisar, aprovar, baixar e o registro das chamadas
  * (RF52–RF58). As falhas do Gemini são imitadas pela simulação do próprio gerador falso.
  */
 class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
@@ -52,6 +54,9 @@ class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
 
 	@Autowired
 	GeradorFalso gerador;
+
+	@Autowired
+	JdbcTemplate jdbc;
 
 	String admin;
 	long loja;
@@ -100,10 +105,12 @@ class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
 				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString("Use exatamente o produto da foto")))
 				// O letreiro do briefing vai para a imagem
 				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString("exatamente este letreiro em português: \"Novidade que faz diferença\"")))
+				// RN20: o logo original vai junto, para a IA compor sem alterar
+				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString("logo da imagem [LOGO DA EMPRESA], copiado exatamente como ele é")))
 				.andReturn().getResponse().getContentAsString();
 		long geracao = ((Number) JsonPath.read(detalhe, "$.geracoes[0].id")).longValue();
 
-		// A imagem gravada já tem o logo (vermelho) no canto configurado, sobre o placeholder 1080 x 1080
+		// O feed sai em 4:5 (1080 x 1350) e a IA (falsa) compôs o logo enviado (vermelho) no canto preferido
 		byte[] bytes = mvc.perform(get(URL + "/" + campanha + "/geracoes/" + geracao + "/imagem")
 				.header("Authorization", bearer(admin)))
 				.andExpect(status().isOk())
@@ -111,7 +118,7 @@ class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
 				.andReturn().getResponse().getContentAsByteArray();
 		BufferedImage imagem = ImageIO.read(new ByteArrayInputStream(bytes));
 		assertThat(imagem.getWidth()).isEqualTo(1080);
-		assertThat(imagem.getHeight()).isEqualTo(1080);
+		assertThat(imagem.getHeight()).isEqualTo(1350);
 		assertThat(new Color(imagem.getRGB(xLogo(), yLogo()))).isEqualTo(Color.RED);
 
 		// RF58: a chamada ficou registrada
@@ -154,6 +161,34 @@ class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
 				.header("Authorization", bearer(admin))).andReturn().getResponse().getContentAsByteArray();
 		BufferedImage imagem = ImageIO.read(new ByteArrayInputStream(bytes));
 		assertThat(imagem.getHeight() * 9).isEqualTo(imagem.getWidth() * 16);
+	}
+
+	/**
+	 * O logo alternativo vai junto para a IA escolher a versão com mais contraste, e a etiqueta de oferta é pedida
+	 * com o percentual, os preços e o período exatos (RN12).
+	 */
+	@Test
+	void logoAlternativoEEtiquetaDeOfertaVaoNoPedido() throws Exception {
+		enviarFotoDoProduto(Color.BLUE);
+		enviarLogo(Color.RED);
+		mvc.perform(multipart(HttpMethod.PUT, "/api/empresa/logo-alternativo")
+				.file(new MockMultipartFile("arquivo", "logo.png", "image/png", png(100, 100, Color.WHITE)))
+				.header("Authorization", bearer(admin)))
+				.andExpect(status().is2xxSuccessful());
+		LocalDate hoje = LocalDate.now();
+		jdbc.update("update produto set preco_promocional = 79.92, promocao_inicio = ?, promocao_fim = ? where id = ?",
+				hoje.minusDays(1), hoje.plusDays(10), produto);
+		long campanha = rascunho();
+		tarefaTerminada(gerar(campanha));
+
+		detalhe(campanha)
+				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString("[LOGO DA EMPRESA, VERSÃO ALTERNATIVA] é o mesmo logo em outra cor")))
+				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString("crie na arte uma etiqueta de oferta")))
+				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString("\"-20%\"")))
+				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString("99,90\", menor e riscado")))
+				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString("79,92\", o maior texto")))
+				.andExpect(jsonPath("$.geracoes[0].promptEnviado").value(containsString(
+						"\"Válido até " + hoje.plusDays(10).format(DateTimeFormatter.ofPattern("dd/MM")) + "\"")));
 	}
 
 	@Test
@@ -338,79 +373,6 @@ class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
 				.contentType(MediaType.APPLICATION_JSON).content("{\"legenda\": \"%s\"}".formatted(legenda)));
 	}
 
-	/** RF11: o Administrador troca posição, tamanho e versão do logo sem chamar a IA de novo. */
-	@Test
-	void ajustaOLogoSemChamarAIaDeNovo() throws Exception {
-		enviarFotoDoProduto(Color.BLUE);
-		enviarLogo(Color.RED);
-		mvc.perform(delete("/api/empresa/logo-alternativo").header("Authorization", bearer(admin)));
-		long campanha = rascunho();
-		tarefaTerminada(gerar(campanha));
-		String detalhe = detalhe(campanha)
-				.andExpect(jsonPath("$.geracoes[0].logoAjustavel").value(true))
-				.andExpect(jsonPath("$.geracoes[0].logoPosicao").value(posicaoLogo()))
-				.andExpect(jsonPath("$.geracoes[0].logoTamanho").value(20))
-				.andExpect(jsonPath("$.geracoes[0].logoVariante").value("PRINCIPAL"))
-				.andReturn().getResponse().getContentAsString();
-		long geracao = ((Number) JsonPath.read(detalhe, "$.geracoes[0].id")).longValue();
-		String base = URL + "/" + campanha + "/geracoes/" + geracao;
-		// Um canto de cima diferente do configurado
-		String novaPosicao = posicaoLogo().equals("SUP_ESQ") ? "SUP_DIR" : "SUP_ESQ";
-		int xNovo = novaPosicao.equals("SUP_ESQ") ? 43 + 162 : 1080 - 43 - 162; // logo de 324 px (30%)
-
-		// Sem logo alternativo cadastrado: mensagem clara
-		mvc.perform(get(base + "/previa-logo").param("posicao", novaPosicao).param("tamanho", "30")
-				.param("variante", "ALTERNATIVO").header("Authorization", bearer(admin)))
-				.andExpect(status().isUnprocessableContent());
-
-		mvc.perform(multipart(HttpMethod.PUT, "/api/empresa/logo-alternativo")
-				.file(new MockMultipartFile("arquivo", "logo.png", "image/png", png(100, 100, Color.GREEN)))
-				.header("Authorization", bearer(admin)))
-				.andExpect(status().is2xxSuccessful());
-
-		// Prévia: não grava nada
-		byte[] previa = mvc.perform(get(base + "/previa-logo").param("posicao", novaPosicao).param("tamanho", "30")
-				.param("variante", "ALTERNATIVO").header("Authorization", bearer(admin)))
-				.andExpect(status().isOk())
-				.andExpect(content().contentType(MediaType.IMAGE_PNG))
-				.andReturn().getResponse().getContentAsByteArray();
-		assertThat(new Color(ImageIO.read(new ByteArrayInputStream(previa)).getRGB(xNovo, 205))).isEqualTo(Color.GREEN);
-		assertThat(new Color(imagemDa(base).getRGB(xLogo(), yLogo()))).isEqualTo(Color.RED);
-
-		// Tamanho fora do intervalo é recusado
-		mvc.perform(patch(base + "/logo").header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"posicao\": \"%s\", \"tamanho\": 60, \"variante\": \"PRINCIPAL\"}".formatted(novaPosicao)))
-				.andExpect(status().isUnprocessableContent());
-
-		mvc.perform(patch(base + "/logo").header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"posicao\": \"%s\", \"tamanho\": 30, \"variante\": \"ALTERNATIVO\"}".formatted(novaPosicao)))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.geracoes[0].logoPosicao").value(novaPosicao))
-				.andExpect(jsonPath("$.geracoes[0].logoTamanho").value(30))
-				.andExpect(jsonPath("$.geracoes[0].logoVariante").value("ALTERNATIVO"));
-		// A imagem gravada mudou: logo verde no canto novo e nada do vermelho no canto antigo
-		BufferedImage ajustada = imagemDa(base);
-		assertThat(new Color(ajustada.getRGB(xNovo, 205))).isEqualTo(Color.GREEN);
-		assertThat(new Color(ajustada.getRGB(xLogo(), yLogo()))).isNotEqualTo(Color.RED);
-
-		// Continua uma chamada só à IA externa
-		mvc.perform(get(URL + "/" + campanha + "/chamadas-api").header("Authorization", bearer(admin)))
-				.andExpect(jsonPath("$.length()").value(1));
-
-		// Depois de aprovada, a imagem fica fixa
-		mvc.perform(patch(URL + "/" + campanha + "/aprovar").header("Authorization", bearer(admin)))
-				.andExpect(status().isOk());
-		mvc.perform(patch(base + "/logo").header("Authorization", bearer(admin)).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"posicao\": \"%s\", \"tamanho\": 20, \"variante\": \"PRINCIPAL\"}".formatted(novaPosicao)))
-				.andExpect(status().isUnprocessableContent());
-	}
-
-	private BufferedImage imagemDa(String urlGeracao) throws Exception {
-		byte[] bytes = mvc.perform(get(urlGeracao + "/imagem").header("Authorization", bearer(admin)))
-				.andReturn().getResponse().getContentAsByteArray();
-		return ImageIO.read(new ByteArrayInputStream(bytes));
-	}
-
 	private void enviarFotoDoProduto(Color cor) throws Exception {
 		mvc.perform(multipart("/api/produtos/" + produto + "/imagens")
 				.file(new MockMultipartFile("arquivo", "foto.png", "image/png", png(400, 300, cor)))
@@ -425,7 +387,7 @@ class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
 				.andExpect(status().is2xxSuccessful());
 	}
 
-	/** Centro do logo na imagem 1080 x 1080: logo de 216 px a 43 px das bordas, no canto configurado. */
+	/** Centro do logo no placeholder 1080 x 1350: logo de 216 px a 43 px das bordas, no canto configurado. */
 	private int xLogo() throws Exception {
 		String posicao = posicaoLogo();
 		return posicao.endsWith("ESQ") ? 43 + 108 : 1080 - 43 - 108;
@@ -433,7 +395,7 @@ class GeracaoConteudoIntegrationTest extends TesteIntegracaoBase {
 
 	private int yLogo() throws Exception {
 		String posicao = posicaoLogo();
-		return posicao.startsWith("SUP") ? 43 + 108 : 1080 - 43 - 108;
+		return posicao.startsWith("SUP") ? 43 + 108 : 1350 - 43 - 108;
 	}
 
 	private String posicaoLogo() throws Exception {

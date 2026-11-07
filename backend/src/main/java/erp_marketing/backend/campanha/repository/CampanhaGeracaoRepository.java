@@ -15,9 +15,7 @@ public interface CampanhaGeracaoRepository extends JpaRepository<CampanhaGeracao
 	/** Gerações da campanha SEM os bytes da imagem (RNF09), da mais nova para a mais antiga. */
 	@Query("""
 			select new erp_marketing.backend.campanha.dto.GeracaoResumo(g.id, g.criadaEm, g.promptEnviado,
-			g.legendaGerada, g.imagemMime, g.selecionada, g.chamadaApi.id,
-			case when g.imagemSemLogo is not null then true else false end, g.logoPosicao, g.logoTamanho,
-			g.logoVariante, g.etiquetaPosicao)
+			g.legendaGerada, g.imagemMime, g.selecionada, g.chamadaApi.id)
 			from CampanhaGeracao g where g.campanha.id = :campanhaId order by g.criadaEm desc, g.id desc""")
 	List<GeracaoResumo> listar(Long campanhaId);
 

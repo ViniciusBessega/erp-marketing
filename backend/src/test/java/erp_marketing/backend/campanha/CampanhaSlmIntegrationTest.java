@@ -379,7 +379,7 @@ class CampanhaSlmIntegrationTest extends TesteIntegracaoBase {
 		// Uma venda na loja e mínimo de 1: a análise passa a ser confiável
 		criar(admin, "/api/vendas", """
 				{"lojaId": %d, "canal": "BALCAO", "formaPagamento": "PIX", "dataHora": "%s",
-				 "itens": [{"produtoId": %d, "quantidade": 1, "precoUnitario": 50.00}]}
+				 "itens": [{"produtoId": %d, "quantidade": 1, "precoUnitario": 99.90}]}
 				""".formatted(loja, LocalDateTime.now().minusDays(3).withNano(0), produto));
 		jdbc.update("update configuracao set minimo_vendas_analise = 1 where id = 1");
 		try {

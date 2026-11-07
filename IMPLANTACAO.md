@@ -1,4 +1,4 @@
-# Implantação, backup e mudança de máquina
+git add# Implantação, backup e mudança de máquina
 
 Este guia explica como instalar o ERP numa máquina (RNF02), como fazer e restaurar o backup do banco (RNF13)
 e como **levar o sistema inteiro para outra máquina** sem perder nenhum dado.

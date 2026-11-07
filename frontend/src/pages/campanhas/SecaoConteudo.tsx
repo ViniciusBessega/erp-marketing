@@ -7,15 +7,13 @@ import AutorenewIcon from '@mui/icons-material/Autorenew'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import ListAltIcon from '@mui/icons-material/ListAlt'
 import PublishIcon from '@mui/icons-material/Publish'
-import TuneIcon from '@mui/icons-material/Tune'
 import { aprovarCampanha, gerarConteudo, salvarLegenda, selecionarGeracao } from '../../api/campanhas'
 import { mensagemDeErro } from '../../api/erros'
 import { ConfirmacaoDialog } from '../../components/ConfirmacaoDialog'
 import { useTarefasIa } from '../../hooks/useTarefasIa'
-import { tarefaAtiva, versaoLogo, type CampanhaDetalhe } from '../../types/campanha'
+import { tarefaAtiva, type CampanhaDetalhe } from '../../types/campanha'
 import { formatarDataHora } from '../../utils/formato'
 import { AguardandoIa } from './AguardandoIa'
-import { AjusteLogoDialog } from './AjusteLogoDialog'
 import { ChamadasApiDialog } from './ChamadasApiDialog'
 import { HistoricoGeracoes } from './HistoricoGeracoes'
 import { ImagemGeracao } from './ImagemGeracao'
@@ -39,7 +37,6 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
   const queryClient = useQueryClient()
   const [confirmandoAprovacao, setConfirmandoAprovacao] = useState(false)
   const [chamadasAbertas, setChamadasAbertas] = useState(false)
-  const [ajustandoLogo, setAjustandoLogo] = useState(false)
   const [publicando, setPublicando] = useState(false)
 
   // A geração roda em segundo plano, como o briefing: a tela acompanha pela lista de pedidos à IA
@@ -92,7 +89,7 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
       )}
       {podeGerar && campanha.produtoTemImagem && !campanha.empresaTemLogo && (
         <Alert severity="info" sx={{ mb: 2 }}>
-          A empresa não tem logo cadastrado: a imagem sairá sem logo. Cadastre em{' '}
+          A empresa não tem logo cadastrado: a imagem sairá sem logo. Cadastre o logo (ele vai junto para a IA encaixar na arte) em{' '}
           <Link component={RouterLink} to="/identidade-visual">
             Identidade visual
           </Link>
@@ -108,24 +105,13 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
               <ImagemGeracao
                 campanhaId={id}
                 geracaoId={selecionada.id}
-                larguraMaxima={stories ? 280 : 420}
+                larguraMaxima={stories ? 280 : 400}
                 stories={stories}
-                versao={versaoLogo(selecionada)}
               />
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ maxWidth: 420 }}>
-                O logo e, quando o produto está em promoção, a etiqueta de oferta são aplicados pelo sistema, não pela IA.
+              <Typography variant="caption" color="text.secondary" component="div" sx={{ maxWidth: 400 }}>
+                A IA recebe o logo original da empresa e o encaixa na arte sem redesenhar. Confira se o logo, o preço e
+                as datas da oferta saíram certos; se não, gere de novo.
               </Typography>
-              {/* Ajustar o logo: só antes de aprovar e se a versão guardou a imagem sem o logo */}
-              {gerada && selecionada.logoAjustavel && (
-                <Button size="small" startIcon={<TuneIcon />} onClick={() => setAjustandoLogo(true)} sx={{ mt: 1 }}>
-                  Ajustar o logo (canto, tamanho, cor)
-                </Button>
-              )}
-              {gerada && !selecionada.logoAjustavel && (
-                <Typography variant="caption" color="text.secondary" component="div" sx={{ maxWidth: 420 }}>
-                  Esta versão foi gerada antes do ajuste de logo existir: gere a imagem de novo para poder ajustar.
-                </Typography>
-              )}
             </Box>
           )}
           <Box sx={{ flexGrow: 1 }}>
@@ -260,17 +246,6 @@ export function SecaoConteudo({ campanha, aoAtualizar }: Props) {
         {aprovar.error && <Alert severity="error" sx={{ mt: 2 }}>{mensagemDeErro(aprovar.error)}</Alert>}
       </ConfirmacaoDialog>
       <ChamadasApiDialog campanhaId={id} aberto={chamadasAbertas} aoFechar={() => setChamadasAbertas(false)} />
-      {/* Só existe enquanto aberto: ao reabrir, o formulário começa de novo com o ajuste atual da versão */}
-      {selecionada && ajustandoLogo && (
-        <AjusteLogoDialog
-          campanhaId={id}
-          geracao={selecionada}
-          stories={stories}
-          aberto
-          aoFechar={() => setAjustandoLogo(false)}
-          aoAtualizar={aoAtualizar}
-        />
-      )}
     </>
   )
 }

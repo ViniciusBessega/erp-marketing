@@ -11,7 +11,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
-import { versaoLogo, type GeracaoResumo } from '../../types/campanha'
+import type { GeracaoResumo } from '../../types/campanha'
 import { formatarDataHora } from '../../utils/formato'
 import { ImagemGeracao } from './ImagemGeracao'
 
@@ -46,7 +46,6 @@ export function HistoricoGeracoes({ campanhaId, geracoes, stories, podeTrocar, t
                   geracaoId={g.id}
                   larguraMaxima={160}
                   stories={stories}
-                  versao={versaoLogo(g)}
                 />
               ) : (
                 <Typography variant="body2" color="text.secondary">

@@ -7,7 +7,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
-/** Item da venda (RF31). O preço unitário é o praticado; o desconto (opcional) é em R$ sobre a linha inteira. */
+/**
+ * Item da venda (RF31). O preço unitário tem de ser o do produto na data da venda (promocional só dentro do período,
+ * RN12); o desconto (opcional) é em R$ sobre a linha inteira.
+ */
 public record ItemVendaRequest(
 		@NotNull(message = "Escolha o produto.") Long produtoId,
 		@NotNull(message = "Informe a quantidade.") @Positive(message = "A quantidade deve ser maior que zero.") Integer quantidade,

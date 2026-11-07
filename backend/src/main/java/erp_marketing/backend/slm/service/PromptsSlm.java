@@ -102,7 +102,9 @@ public final class PromptsSlm {
 						+ "produtos parados (parado = true) quando fizer sentido para a campanha.";
 		String regraData = nomeData == null ? ""
 				: "\nA campanha é para a data comemorativa \"" + nomeData + "\": use dataComemorativa e as "
-						+ "categorias que mais venderam nela no ano anterior.";
+						+ "categorias que mais venderam nela no ano anterior. O promptImagem descreve um cenário com "
+						+ "elementos visuais típicos de \"" + nomeData + "\" (decoração, objetos, cores da data) e o "
+						+ "tituloImagem e a mensagemPrincipal falam da data.";
 		return mensagem(dadosJson, """
 				Tarefa: crie o briefing de UMA campanha para %s, formato %s (imagem %s), canal-alvo %s.%s
 				Regras:
@@ -116,8 +118,9 @@ public final class PromptsSlm {
 				não cite promoção, desconto, cupom nem percentual de desconto.
 				6. promptImagem: até 3 frases descrevendo, em português, a imagem que uma IA de imagens deve \
 				criar a partir da FOTO do produto, que será enviada junto: cenário, luz, composição e as cores da \
-				marca (empresa.coresDaMarca), na proporção %s. Não peça logo: ele é aplicado depois pelo sistema. \
-				O único texto escrito na imagem será o tituloImagem: não descreva outros textos, preços ou letreiros.
+				marca (empresa.coresDaMarca), na proporção %s. Não descreva logo nem etiqueta de preço: o logo \
+				original e a oferta são enviados à IA de imagens à parte. O único letreiro escrito na imagem será o \
+				tituloImagem: não descreva outros textos, preços ou letreiros.
 				7. publico: baseado nos dados de clientes. Os percentuais em vendasIdentificadas dizem quanto do \
 				perfil é confiável: abaixo de 30%%, dê menos peso a gênero e idade e diga isso.
 				8. justificativa: até 2 frases, com números dos dados, explicando o produto, o público e o objetivo.
@@ -169,9 +172,9 @@ public final class PromptsSlm {
 				+ String.join("; ", problemas) + ". Responda de novo corrigindo isso.";
 	}
 
-	/** RN30: feed 1:1 e stories 9:16. */
+	/** RN30: feed 4:5 e stories 9:16. */
 	public static String proporcao(FormatoCampanha formato) {
-		return formato == FormatoCampanha.FEED ? "1:1 (quadrada)" : "9:16 (vertical)";
+		return formato == FormatoCampanha.FEED ? "4:5 (vertical)" : "9:16 (vertical)";
 	}
 
 	/** RN02: a chamada para ação segue o canal-alvo. */

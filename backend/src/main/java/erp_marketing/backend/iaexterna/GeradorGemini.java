@@ -77,14 +77,23 @@ public class GeradorGemini implements GeradorConteudoExterno {
 		return ler(resposta, pedido.comImagem());
 	}
 
-	/** O JSON do pedido. Fica num método próprio para o teste conferir exatamente o que é enviado. */
+	/**
+	 * O JSON do pedido. Fica num método próprio para o teste conferir exatamente o que é enviado. Cada imagem vai
+	 * logo depois de uma parte de texto com o rótulo dela ("[FOTO DO PRODUTO]", "[LOGO DA EMPRESA]"), que é como o
+	 * prompt se refere a ela.
+	 */
 	Map<String, Object> corpo(PedidoConteudo pedido) {
 		List<Map<String, Object>> partes = new ArrayList<>();
 		partes.add(Map.of("text", pedido.prompt()));
 		Map<String, Object> configuracao = new LinkedHashMap<>();
 		if (pedido.comImagem()) {
-			partes.add(Map.of("inlineData", Map.of("mimeType", pedido.mimeReferencia(),
-					"data", Base64.getEncoder().encodeToString(pedido.imagemReferencia()))));
+			imagem(partes, PedidoConteudo.ROTULO_PRODUTO, pedido.imagemReferencia(), pedido.mimeReferencia());
+			if (pedido.logo() != null) {
+				imagem(partes, PedidoConteudo.ROTULO_LOGO, pedido.logo(), "image/png");
+			}
+			if (pedido.logoAlternativo() != null) {
+				imagem(partes, PedidoConteudo.ROTULO_LOGO_ALTERNATIVO, pedido.logoAlternativo(), "image/png");
+			}
 			configuracao.put("responseModalities", List.of("TEXT", "IMAGE"));
 			configuracao.put("imageConfig", Map.of("aspectRatio", pedido.proporcao()));
 		} else {
@@ -93,6 +102,12 @@ public class GeradorGemini implements GeradorConteudoExterno {
 		}
 		return Map.of("contents", List.of(Map.of("role", "user", "parts", partes)),
 				"generationConfig", configuracao);
+	}
+
+	/** Acrescenta o rótulo e a imagem em base64. */
+	private static void imagem(List<Map<String, Object>> partes, String rotulo, byte[] bytes, String mime) {
+		partes.add(Map.of("text", "[" + rotulo + "]"));
+		partes.add(Map.of("inlineData", Map.of("mimeType", mime, "data", Base64.getEncoder().encodeToString(bytes))));
 	}
 
 	private String postar(Map<String, Object> corpo) {

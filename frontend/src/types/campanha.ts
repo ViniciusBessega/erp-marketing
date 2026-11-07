@@ -2,8 +2,6 @@
 
 import type { TipoLoja } from './loja'
 import type { Briefing, ContextoSlmResumo } from './slm'
-import type { VarianteLogo } from '../api/empresa'
-import type { PosicaoLogo } from './configuracao'
 
 export type CanalAlvo = 'BALCAO' | 'ONLINE' | 'AMBOS'
 export type RedeSocialCampanha = 'INSTAGRAM' | 'FACEBOOK'
@@ -30,7 +28,7 @@ export const ROTULO_REDE: Record<RedeSocialCampanha, string> = {
 }
 
 export const ROTULO_FORMATO: Record<FormatoCampanha, string> = {
-  FEED: 'Feed (quadrado 1:1)',
+  FEED: 'Feed (4:5)',
   STORIES: 'Stories (vertical 9:16)',
 }
 
@@ -210,15 +208,6 @@ export interface GeracaoResumo {
   imagemMime: string | null
   selecionada: boolean
   chamadaId: number
-  /** A versão guardou a imagem sem o logo: dá para trocar posição, tamanho e versão do logo */
-  logoAjustavel: boolean
-  /** Como o logo está aplicado agora (null sem logo) */
-  logoPosicao: PosicaoLogo | null
-  /** % do lado menor da imagem, de 10 a 40 */
-  logoTamanho: number | null
-  logoVariante: VarianteLogo | null
-  /** Canto da etiqueta de oferta, que o logo não pode ocupar (null sem promoção) */
-  etiquetaPosicao: PosicaoLogo | null
 }
 
 /** Uma chamada à IA externa (RF58) */
@@ -317,9 +306,4 @@ export interface TarefaIa {
 
 export function tarefaAtiva(t: TarefaIa) {
   return t.situacao === 'NA_FILA' || t.situacao === 'EM_ANDAMENTO'
-}
-
-/** Identifica o ajuste atual do logo de uma versão (muda quando o logo é ajustado e a imagem é refeita). */
-export function versaoLogo(g: GeracaoResumo) {
-  return `${g.logoPosicao}-${g.logoTamanho}-${g.logoVariante}`
 }

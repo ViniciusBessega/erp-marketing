@@ -81,7 +81,7 @@ export function EdicaoBriefingDialog({ aberto, briefing, salvando, erro, aoFecha
               control={control}
               name="promptImagem"
               label="Descrição da imagem (vai para a IA de imagens)"
-              helperText="Descreva cenário, luz e composição. Não peça logo (é aplicado pelo sistema) nem outros textos: o único texto da imagem é o letreiro."
+              helperText="Descreva cenário, luz e composição. Não peça logo nem preço: o logo original e a etiqueta de oferta vão à parte para a IA. O único outro texto da imagem é o letreiro."
               multiline
               minRows={3}
             />

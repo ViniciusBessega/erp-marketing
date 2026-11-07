@@ -13,10 +13,8 @@ import type {
   StatusCampanha,
   TarefaIa,
 } from '../types/campanha'
-import type { PosicaoLogo } from '../types/configuracao'
 import type { Pagina } from '../types/pagina'
 import { api } from './cliente'
-import type { VarianteLogo } from './empresa'
 
 /*
  * Os pedidos à IA (sugestões, briefing, novo briefing e imagem e legenda) rodam em segundo plano no servidor: a resposta
@@ -84,7 +82,7 @@ export async function gerarConteudo(id: number) {
   return data
 }
 
-/** A imagem de uma versão (já com o logo), como Blob: a rota exige o token, então não dá para usar no <img> direto. */
+/** A imagem de uma versão (já com o logo, composto pela IA), como Blob: a rota exige o token, então não dá para usar no <img> direto. */
 export async function buscarImagemGeracao(id: number, geracaoId: number) {
   const { data } = await api.get<Blob>(`/campanhas/${id}/geracoes/${geracaoId}/imagem`, { responseType: 'blob' })
   return data
@@ -171,25 +169,3 @@ export async function buscarTarefaIa(id: number) {
   return data
 }
 
-/** RF11: como aplicar o logo na imagem da campanha. */
-export interface AjusteLogo {
-  posicao: PosicaoLogo
-  /** % do lado menor da imagem, de 10 a 40 */
-  tamanho: number
-  variante: VarianteLogo
-}
-
-/** Prévia do logo com outro ajuste, sem gravar (a imagem vem como Blob, como as outras). */
-export async function buscarPreviaLogo(id: number, geracaoId: number, ajuste: AjusteLogo) {
-  const { data } = await api.get<Blob>(`/campanhas/${id}/geracoes/${geracaoId}/previa-logo`, {
-    params: ajuste,
-    responseType: 'blob',
-  })
-  return data
-}
-
-/** Grava o ajuste: o servidor refaz a imagem da versão sem chamar a IA. */
-export async function ajustarLogo(id: number, geracaoId: number, ajuste: AjusteLogo) {
-  const { data } = await api.patch<CampanhaDetalhe>(`/campanhas/${id}/geracoes/${geracaoId}/logo`, ajuste)
-  return data
-}

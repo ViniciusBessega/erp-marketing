@@ -26,7 +26,7 @@ import erp_marketing.backend.slm.dto.ContextoSlmResumo;
  * @param promocaoForaDoPeriodo  a legenda cita promoção, mas o produto não está em promoção hoje (RN12)
  * @param geracoes               as versões geradas, da mais nova para a mais antiga, sem os bytes (RNF09)
  * @param produtoTemImagem       o produto tem imagem principal; sem ela a IA gera só a legenda (RN11)
- * @param empresaTemLogo         há logo para sobrepor na imagem (RF11)
+ * @param empresaTemLogo         há logo para a IA compor na imagem (RF11)
  * @param produtoPreco           preço normal do produto (para calcular e conferir a promoção)
  * @param produtoPrecoPromocional promoção gravada hoje no produto (vigente, agendada ou vencida); nulos se não há
  * @param publicadaEm            quando a campanha foi publicada (RF59)

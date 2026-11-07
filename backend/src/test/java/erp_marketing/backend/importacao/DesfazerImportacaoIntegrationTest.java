@@ -87,7 +87,7 @@ class DesfazerImportacaoIntegrationTest extends TesteIntegracaoBase {
 		String loja = unico("Loja");
 		long lojaId = criarLoja(loja);
 		String produto = unico("Caneca");
-		long produtoId = criarProduto(admin, criarCategoria(admin, unico("Bazar"), null), produto);
+		long produtoId = criarProduto(admin, criarCategoria(admin, unico("Bazar"), null), produto, "10.00");
 		long id = importar("ESTOQUE", """
 				loja;produto;quantidade
 				%s;%s;15
@@ -109,7 +109,7 @@ class DesfazerImportacaoIntegrationTest extends TesteIntegracaoBase {
 		String loja = unico("Loja");
 		long lojaId = criarLoja(loja);
 		String produto = unico("Caneca");
-		long produtoId = criarProduto(admin, criarCategoria(admin, unico("Bazar"), null), produto);
+		long produtoId = criarProduto(admin, criarCategoria(admin, unico("Bazar"), null), produto, "10.00");
 		long id = importar("ESTOQUE", """
 				loja;produto;quantidade
 				%s;%s;15
@@ -191,7 +191,7 @@ class DesfazerImportacaoIntegrationTest extends TesteIntegracaoBase {
 				%s;%s
 				""".formatted(unico("João"), cpf), 1);
 		long lojaId = criarLojaFisica(admin);
-		long produtoId = criarProduto(admin, criarCategoria(admin, unico("Bazar"), null), unico("Caneca"));
+		long produtoId = criarProduto(admin, criarCategoria(admin, unico("Bazar"), null), unico("Caneca"), "10.00");
 		darEntrada(admin, produtoId, lojaId, 5);
 		criar(admin, "/api/vendas", """
 				{"lojaId": %d, "canal": "BALCAO", "formaPagamento": "PIX", "clienteId": %d,

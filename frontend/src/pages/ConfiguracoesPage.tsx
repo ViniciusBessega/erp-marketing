@@ -82,7 +82,13 @@ export function ConfiguracoesPage() {
             label="Janela, em dias, para medir o resultado da campanha"
             type="number"
           />
-          <CampoTexto control={control} name="posicaoLogo" label="Posição do logo na imagem" select>
+          <CampoTexto
+            control={control}
+            name="posicaoLogo"
+            label="Posição preferida do logo na imagem"
+            helperText="A IA tenta usar este canto, mas pode escolher outro para o logo não ficar sobre o produto."
+            select
+          >
             {POSICOES_LOGO.map((p) => (
               <MenuItem key={p.valor} value={p.valor}>
                 {p.rotulo}

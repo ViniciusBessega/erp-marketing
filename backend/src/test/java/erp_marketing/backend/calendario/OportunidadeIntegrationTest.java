@@ -147,7 +147,7 @@ class OportunidadeIntegrationTest extends TesteIntegracaoBase {
 
 	/** Produto numa categoria raiz nova (folha), com estoque na loja do teste. */
 	private long produtoComEstoque(String categoria) throws Exception {
-		long produto = criarProduto(admin, criarCategoria(admin, categoria, null), unico("Produto"));
+		long produto = criarProduto(admin, criarCategoria(admin, categoria, null), unico("Produto"), "10.00");
 		darEntrada(admin, produto, loja, 100);
 		return produto;
 	}

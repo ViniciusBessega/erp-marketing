@@ -1,6 +1,7 @@
 package erp_marketing.backend.venda.service;
 
 import java.math.BigDecimal;
+import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -8,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.data.domain.Page;
@@ -53,6 +55,7 @@ import jakarta.persistence.criteria.Subquery;
 public class VendaService {
 
 	private static final DateTimeFormatter FORMATO = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+	private static final DateTimeFormatter DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
 	/** Folga para a diferença entre o relógio do navegador e o do servidor. */
 	private static final int TOLERANCIA_FUTURO_MINUTOS = 5;
@@ -116,6 +119,7 @@ public class VendaService {
 			if (!produto.isAtivo()) {
 				throw new NegocioException("O produto \"" + produto.getNome() + "\" está inativo.");
 			}
+			conferirPreco(produto, pedido.precoUnitario(), venda.getDataHora().toLocalDate());
 			if (!CalculadoraVenda.descontoValido(pedido.quantidade(), pedido.precoUnitario(), pedido.desconto())) {
 				throw new NegocioException("O desconto do item \"" + produto.getNome()
 						+ "\" é maior que o valor da linha.");
@@ -258,6 +262,32 @@ public class VendaService {
 			throw new NegocioException("O cliente \"" + cliente.getNome() + "\" está inativo.");
 		}
 		return cliente;
+	}
+
+	/**
+	 * RN12, RN26: o preço unitário é sempre o do cadastro do produto na data da venda: o promocional só dentro do
+	 * período da promoção, o normal fora dele. Abatimento combinado com o cliente vai no campo desconto.
+	 */
+	private static void conferirPreco(Produto produto, BigDecimal informado, LocalDate dataVenda) {
+		BigDecimal vigente = produto.precoEm(dataVenda);
+		if (informado.compareTo(vigente) == 0) {
+			return;
+		}
+		String situacao;
+		if (produto.emPromocaoEm(dataVenda)) {
+			situacao = "o preço promocional, válido até " + DATA.format(produto.getPromocaoFim());
+		} else if (produto.getPrecoPromocional() != null) {
+			situacao = "o preço normal: a promoção vale só de " + DATA.format(produto.getPromocaoInicio()) + " a "
+					+ DATA.format(produto.getPromocaoFim());
+		} else {
+			situacao = "o preço normal: o produto não está em promoção";
+		}
+		throw new NegocioException("O preço de \"" + produto.getNome() + "\" em " + DATA.format(dataVenda) + " é "
+				+ reais(vigente) + " (" + situacao + "). Para dar um abatimento, use o campo desconto.");
+	}
+
+	private static String reais(BigDecimal valor) {
+		return NumberFormat.getCurrencyInstance(Locale.of("pt", "BR")).format(valor);
 	}
 
 	private static LocalDateTime dataHora(LocalDateTime informada) {

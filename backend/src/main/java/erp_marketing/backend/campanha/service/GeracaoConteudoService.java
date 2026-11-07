@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,15 +28,11 @@ import erp_marketing.backend.catalogo.repository.ProdutoImagemRepository;
 import erp_marketing.backend.comum.erro.NegocioException;
 import erp_marketing.backend.comum.erro.RecursoNaoEncontradoException;
 import erp_marketing.backend.comum.imagem.RedimensionadorImagem;
-import erp_marketing.backend.comum.imagem.EtiquetaPromocao;
-import erp_marketing.backend.comum.imagem.SobrepositorLogo;
 import erp_marketing.backend.comum.texto.VerificadorTermos;
 import erp_marketing.backend.configuracao.entity.Configuracao;
-import erp_marketing.backend.configuracao.entity.PosicaoLogo;
 import erp_marketing.backend.configuracao.service.ConfiguracaoService;
 import erp_marketing.backend.empresa.entity.CorMarca;
 import erp_marketing.backend.empresa.entity.Empresa;
-import erp_marketing.backend.empresa.entity.VarianteLogo;
 import erp_marketing.backend.empresa.repository.EmpresaRepository;
 import erp_marketing.backend.iaexterna.ConteudoGerado;
 import erp_marketing.backend.iaexterna.GeradorConteudoExterno;
@@ -46,9 +43,9 @@ import erp_marketing.backend.slm.service.SlmService;
 import erp_marketing.backend.slm.service.ValidadorRespostaSlm;
 
 /**
- * Etapa 8: do briefing até a campanha aprovada. Gera imagem e legenda na IA externa (RF52, RF53), aplica o logo
- * (RF11), deixa revisar, editar a legenda, gerar de novo ou voltar a uma versão anterior (RF54), aprova (RF55) e
- * entrega a imagem para download (RF56). Só o Administrador chega aqui (RN14).
+ * Etapa 8: do briefing até a campanha aprovada. Gera imagem e legenda na IA externa, com o logo da empresa
+ * composto pela IA (RF11, RF52, RF53), deixa revisar, editar a legenda, gerar de novo ou voltar a uma versão
+ * anterior (RF54), aprova (RF55) e entrega a imagem para download (RF56). Só o Administrador chega aqui (RN14).
  * <p>
  * Como na SLM, a parte demorada (a chamada à IA) não fica dentro de uma transação: a preparação lê o banco numa
  * transação curta, a chamada roda fora dela e o resultado é gravado no fim, em outra transação curta.
@@ -58,10 +55,9 @@ public class GeracaoConteudoService {
 
 	/** RNF08: a foto vai para a IA com no máximo 1024 px no maior lado. */
 	static final int LADO_MAXIMO_REFERENCIA = 1024;
-	/** Logo: tamanho em % do lado menor da imagem (o mesmo intervalo do ck_geracao_logo_tamanho). */
-	static final short TAMANHO_LOGO_PADRAO = 20;
-	static final short TAMANHO_LOGO_MINIMO = 10;
-	static final short TAMANHO_LOGO_MAXIMO = 40;
+	/** O logo ocupa só uma parte da arte: 512 px no maior lado bastam (RNF08). */
+	static final int LADO_MAXIMO_LOGO = 512;
+	private static final Set<String> MIMES_ACEITOS = Set.of("image/png", "image/jpeg", "image/webp");
 
 	private final CampanhaRepository campanhaRepository;
 	private final CampanhaGeracaoRepository geracaoRepository;
@@ -74,8 +70,6 @@ public class GeracaoConteudoService {
 	private final MontadorContexto montador;
 	private final SlmService slmService;
 	private final RedimensionadorImagem redimensionador;
-	private final SobrepositorLogo sobrepositor;
-	private final EtiquetaPromocao etiqueta;
 	private final GeradorConteudoExterno gerador;
 	private final ChamadorIaExterna chamador;
 	private final CampanhaService campanhaService;
@@ -85,9 +79,8 @@ public class GeracaoConteudoService {
 			ChamadaApiExternaRepository chamadaRepository, ProdutoImagemRepository produtoImagemRepository,
 			EmpresaRepository empresaRepository, UsuarioRepository usuarioRepository,
 			ConfiguracaoService configuracaoService, CandidatosCampanha candidatosCampanha, MontadorContexto montador,
-			SlmService slmService, RedimensionadorImagem redimensionador, SobrepositorLogo sobrepositor,
-			EtiquetaPromocao etiqueta, GeradorConteudoExterno gerador, ChamadorIaExterna chamador, CampanhaService campanhaService,
-			TransactionTemplate transacao) {
+			SlmService slmService, RedimensionadorImagem redimensionador, GeradorConteudoExterno gerador,
+			ChamadorIaExterna chamador, CampanhaService campanhaService, TransactionTemplate transacao) {
 		this.campanhaRepository = campanhaRepository;
 		this.geracaoRepository = geracaoRepository;
 		this.chamadaRepository = chamadaRepository;
@@ -99,8 +92,6 @@ public class GeracaoConteudoService {
 		this.montador = montador;
 		this.slmService = slmService;
 		this.redimensionador = redimensionador;
-		this.sobrepositor = sobrepositor;
-		this.etiqueta = etiqueta;
 		this.gerador = gerador;
 		this.chamador = chamador;
 		this.campanhaService = campanhaService;
@@ -114,17 +105,15 @@ public class GeracaoConteudoService {
 	// ------------------------------------------------------------------ RF52, RF53: gerar
 
 	/**
-	 * Geração já validada e com o pedido montado, pronta para ir à IA externa. Leva o logo, a posição e a oferta
-	 * (nula se o produto não está em promoção) junto,
-	 * para a parte demorada não precisar voltar ao banco.
+	 * Geração já validada e com o pedido montado (prompt, foto e logo), pronta para ir à IA externa, sem a parte
+	 * demorada precisar voltar ao banco.
 	 */
-	public record PreparoGeracao(Long campanhaId, String produtoNome, PedidoConteudo pedido, byte[] logo,
-			PosicaoLogo posicaoLogo, EtiquetaPromocao.Oferta oferta) {
+	public record PreparoGeracao(Long campanhaId, String produtoNome, PedidoConteudo pedido) {
 	}
 
 	/**
 	 * Parte rápida: confere a situação da campanha, a configuração do provedor e o saldo (RN19), redimensiona a
-	 * foto do produto (RNF08) e monta o prompt. Os erros aparecem na hora, antes de ir para a fila.
+	 * foto do produto e o logo (RNF08) e monta o prompt. Os erros aparecem na hora, antes de ir para a fila.
 	 */
 	public PreparoGeracao preparar(Long campanhaId) {
 		gerador.verificarConfiguracao();
@@ -153,6 +142,9 @@ public class GeracaoConteudoService {
 					.map(ProdutoImagem::getConteudo)
 					.map(foto -> redimensionador.reduzirParaPng(foto, LADO_MAXIMO_REFERENCIA))
 					.orElse(null);
+			// RN20: o logo original vai junto para a IA compor na arte (só redimensionado); sem foto não há arte
+			byte[] logo = referencia == null ? null : reduzir(empresa.getLogo());
+			byte[] logoAlternativo = logo == null ? null : reduzir(empresa.getLogoAlternativo());
 
 			// RN12: vai a promoção que vale hoje ou a agendada (a IA anuncia esta com as datas); vencida não vai
 			LocalDate hoje = LocalDate.now();
@@ -166,33 +158,35 @@ public class GeracaoConteudoService {
 					emPromocao ? produto.getPrecoPromocional() : null, emPromocao ? produto.getPromocaoFim() : null,
 					c.getCanalAlvo(), MontadorContexto.loja(c.getLoja()), c.getRedeSocial(), c.getFormato(),
 					configuracao.getPosicaoLogo(), montador.termosProibidos(), briefing, referencia != null,
-					inicioAgendada);
+					inicioAgendada, logo != null, logoAlternativo != null,
+					c.getDataComemorativa() == null ? null : c.getDataComemorativa().getNome());
 			PedidoConteudo pedido = new PedidoConteudo(PromptIaExterna.montar(dados),
-					PromptIaExterna.proporcao(c.getFormato()), referencia, referencia == null ? null : "image/png");
-			return new PreparoGeracao(campanhaId, produto.getNome(), pedido, empresa.getLogo(),
-					configuracao.getPosicaoLogo(), emPromocao ? new EtiquetaPromocao.Oferta(produto.getPreco(),
-							produto.getPrecoPromocional(), produto.getPromocaoInicio(), produto.getPromocaoFim(),
-							inicioAgendada != null) : null);
+					PromptIaExterna.proporcao(c.getFormato()), referencia, referencia == null ? null : "image/png",
+					logo, logoAlternativo);
+			return new PreparoGeracao(campanhaId, produto.getNome(), pedido);
 		});
 	}
 
+	/** Logo em PNG com no máximo LADO_MAXIMO_LOGO px, sem outra alteração; nulo se não cadastrado. */
+	private byte[] reduzir(byte[] logo) {
+		return logo == null ? null : redimensionador.reduzirParaPng(logo, LADO_MAXIMO_LOGO);
+	}
+
 	/**
-	 * Parte demorada: chama a IA (com as novas tentativas do ChamadorIaExterna), aplica o logo e grava, numa
-	 * transação só, a chamada bem-sucedida e a geração, que passa a ser a selecionada. A campanha fica GERADA e a
-	 * legenda editada anterior é descartada (vale a da nova geração).
+	 * Parte demorada: chama a IA (com as novas tentativas do ChamadorIaExterna) e grava, numa transação só, a
+	 * chamada bem-sucedida e a geração, que passa a ser a selecionada. A imagem já vem com o logo e a etiqueta de
+	 * oferta compostos pela IA. A campanha fica GERADA e a legenda editada anterior é descartada (vale a da nova
+	 * geração).
 	 */
 	public void gerar(PreparoGeracao preparo) {
 		Long campanhaId = preparo.campanhaId();
 		ChamadorIaExterna.Resultado resultado = chamador.chamar(campanhaId, preparo.pedido());
 		ConteudoGerado conteudo = resultado.conteudo();
-		// Promoção (vigente ou agendada): o sistema desenha a etiqueta de oferta com o preço e as datas exatos (RN12)
-		byte[] comOferta = conteudo.imagem() == null || preparo.oferta() == null ? conteudo.imagem()
-				: etiqueta.aplicar(conteudo.imagem(), preparo.oferta(), preparo.posicaoLogo());
-		// RF11, RN20: o logo original é sobreposto pelo sistema; a imagem gravada já sai com ele. A versão sem o
-		// logo também é guardada, para o Administrador ajustar o logo depois sem chamar a IA de novo.
-		byte[] imagem = conteudo.imagem() == null ? null
-				: sobrepositor.aplicar(comOferta, preparo.logo(), preparo.posicaoLogo());
-		boolean comLogo = imagem != null && preparo.logo() != null;
+		// O banco aceita PNG, JPEG e WebP (ck_geracao_mime); outro formato é convertido para PNG, sem reduzir
+		boolean formatoAceito = conteudo.imagemMime() != null && MIMES_ACEITOS.contains(conteudo.imagemMime());
+		byte[] imagem = conteudo.imagem() == null || formatoAceito ? conteudo.imagem()
+				: redimensionador.reduzirParaPng(conteudo.imagem(), Integer.MAX_VALUE);
+		String mime = imagem == null ? null : formatoAceito ? conteudo.imagemMime() : "image/png";
 
 		boolean gravada = transacao.execute(status -> {
 			Campanha c = obter(campanhaId);
@@ -214,13 +208,7 @@ public class GeracaoConteudoService {
 			g.setPromptEnviado(preparo.pedido().prompt());
 			g.setLegendaGerada(conteudo.legenda());
 			g.setImagem(imagem);
-			g.setImagemMime(imagem == null ? null : "image/png");
-			g.setImagemSemLogo(comOferta);
-			g.setLogoPosicao(comLogo ? preparo.posicaoLogo() : null);
-			g.setLogoTamanho(comLogo ? TAMANHO_LOGO_PADRAO : null);
-			g.setLogoVariante(comLogo ? VarianteLogo.PRINCIPAL : null);
-			g.setEtiquetaPosicao(comOferta != null && preparo.oferta() != null
-					? EtiquetaPromocao.canto(preparo.posicaoLogo()) : null);
+			g.setImagemMime(mime);
 			g.setSelecionada(true);
 			geracaoRepository.save(g);
 			c.setStatus(StatusCampanha.GERADA);
@@ -262,74 +250,6 @@ public class GeracaoConteudoService {
 		geracaoRepository.desmarcar(campanhaId);
 		geracaoRepository.marcar(geracaoId, campanhaId);
 		return campanhaService.detalhar(campanhaId);
-	}
-
-	// ------------------------------------------------------------------ RF11: ajustar o logo
-
-	/**
-	 * Como aplicar o logo: canto, tamanho em % do lado menor da imagem e versão (principal ou alternativa).
-	 * Validado aqui (e não só na tela) porque a prévia também chega pela URL.
-	 */
-	public record AjusteLogo(PosicaoLogo posicao, short tamanho, VarianteLogo variante) {
-	}
-
-	/** Prévia: a imagem com o logo ajustado, sem gravar nada. */
-	@Transactional(readOnly = true)
-	public byte[] previaLogo(Long campanhaId, Long geracaoId, AjusteLogo ajuste) {
-		CampanhaGeracao g = geracaoAjustavel(campanhaId, geracaoId);
-		return aplicarLogo(g, ajuste);
-	}
-
-	/**
-	 * Grava o novo ajuste: refaz a imagem a partir da versão sem logo. Só numa campanha gerada (depois de
-	 * aprovada, a imagem fica fixa).
-	 */
-	@Transactional
-	public CampanhaDetalhe ajustarLogo(Long campanhaId, Long geracaoId, AjusteLogo ajuste) {
-		if (obter(campanhaId).getStatus() != StatusCampanha.GERADA) {
-			throw new NegocioException("Só é possível ajustar o logo de uma campanha gerada: depois de aprovada, "
-					+ "a imagem fica fixa.");
-		}
-		CampanhaGeracao g = geracaoAjustavel(campanhaId, geracaoId);
-		g.setImagem(aplicarLogo(g, ajuste));
-		g.setLogoPosicao(ajuste.posicao());
-		g.setLogoTamanho(ajuste.tamanho());
-		g.setLogoVariante(ajuste.variante());
-		return campanhaService.detalhar(campanhaId);
-	}
-
-	private CampanhaGeracao geracaoAjustavel(Long campanhaId, Long geracaoId) {
-		CampanhaGeracao g = geracaoRepository.findByIdAndCampanhaId(geracaoId, campanhaId)
-				.orElseThrow(() -> new RecursoNaoEncontradoException("Geração não encontrada."));
-		if (g.getImagemSemLogo() == null) {
-			throw new NegocioException(g.getImagem() == null
-					? "Esta versão não tem imagem (o produto não tinha foto): não há logo para ajustar."
-					: "Esta versão foi gerada antes do ajuste de logo existir e não guardou a imagem sem o logo. "
-							+ "Gere a imagem de novo para poder ajustar.");
-		}
-		return g;
-	}
-
-	private byte[] aplicarLogo(CampanhaGeracao g, AjusteLogo ajuste) {
-		if (ajuste.posicao() == null || ajuste.variante() == null) {
-			throw new NegocioException("Informe a posição e a versão do logo.");
-		}
-		if (ajuste.tamanho() < TAMANHO_LOGO_MINIMO || ajuste.tamanho() > TAMANHO_LOGO_MAXIMO) {
-			throw new NegocioException("O tamanho do logo deve ficar entre " + TAMANHO_LOGO_MINIMO + "% e "
-					+ TAMANHO_LOGO_MAXIMO + "% da imagem.");
-		}
-		if (ajuste.posicao() == g.getEtiquetaPosicao()) {
-			throw new NegocioException("Esse canto é da etiqueta de oferta: escolha outro canto para o logo.");
-		}
-		Empresa empresa = empresaRepository.findById(Empresa.ID_UNICO)
-				.orElseThrow(() -> new NegocioException("Cadastre os dados da empresa antes."));
-		byte[] logo = empresa.logo(ajuste.variante());
-		if (logo == null) {
-			throw new NegocioException(ajuste.variante() == VarianteLogo.ALTERNATIVO
-					? "A empresa não tem logo alternativo: cadastre em Identidade visual."
-					: "A empresa não tem logo cadastrado: cadastre em Identidade visual.");
-		}
-		return sobrepositor.aplicar(g.getImagemSemLogo(), logo, ajuste.posicao(), ajuste.tamanho() / 100.0);
 	}
 
 	/** Grava a legenda editada pelo usuário. Termo proibido não impede salvar, só aprovar (RN21). */

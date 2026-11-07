@@ -21,6 +21,8 @@ import {
 import AddIcon from '@mui/icons-material/Add'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteIcon from '@mui/icons-material/Delete'
+import PersonAddIcon from '@mui/icons-material/PersonAdd'
+import { criarCliente, registrarConsentimento } from '../../api/clientes'
 import { mensagemDeErro } from '../../api/erros'
 import { buscarLoja } from '../../api/lojas'
 import { registrarVenda } from '../../api/vendas'
@@ -31,11 +33,12 @@ import { SeletorLoja } from '../../components/SeletorLoja'
 import { SeletorProduto } from '../../components/SeletorProduto'
 import { useLojasOpcoes } from '../../hooks/useLojasOpcoes'
 import type { ProdutoResumo } from '../../types/catalogo'
-import { TIPOS_PESSOA, type ClienteOpcao, type TipoPessoa } from '../../types/cliente'
+import { TIPOS_PESSOA, type ClienteEntrada, type ClienteOpcao, type TipoPessoa } from '../../types/cliente'
 import type { TipoLoja } from '../../types/loja'
 import { FORMAS_PAGAMENTO, ROTULO_CANAL, type CanalVenda, type VendaEntrada } from '../../types/venda'
 import { invalidarVendasEEstoque } from '../../utils/cache'
-import { formatarMoeda } from '../../utils/formato'
+import { formatarData, formatarMoeda } from '../../utils/formato'
+import { ClienteFormDialog } from '../clientes/ClienteFormDialog'
 
 /** RN16: canais que cada tipo de loja aceita. */
 const CANAIS_POR_TIPO: Record<TipoLoja, CanalVenda[]> = {
@@ -87,16 +90,35 @@ function subtotal(item: { quantidade?: number; precoUnitario?: number; desconto?
   return (item.quantidade ?? 0) * (item.precoUnitario ?? 0) - (item.desconto ?? 0)
 }
 
-/** RN12: o preço promocional só vale dentro do período da promoção. Sugere o preço válido na data da venda. */
-function precoSugerido(produto: ProdutoResumo, data: Dayjs | null) {
+/** RN12: o produto está em promoção no dia da venda? (as datas "AAAA-MM-DD" podem ser comparadas como texto) */
+function emPromocao(produto: ProdutoResumo, data: Dayjs | null) {
   const dia = (data ?? dayjs()).format('YYYY-MM-DD')
-  const emPromocao =
+  return (
     produto.precoPromocional !== null &&
     produto.promocaoInicio !== null &&
     produto.promocaoFim !== null &&
     dia >= produto.promocaoInicio &&
     dia <= produto.promocaoFim
-  return emPromocao ? produto.precoPromocional! : produto.preco
+  )
+}
+
+/**
+ * RN12: o preço da venda é sempre o do cadastro na data da venda: o promocional dentro do período da promoção, o
+ * normal fora dele. O back confere de novo e recusa outro valor; abatimento vai no campo desconto.
+ */
+function precoNaData(produto: ProdutoResumo, data: Dayjs | null) {
+  return emPromocao(produto, data) ? produto.precoPromocional! : produto.preco
+}
+
+/** Texto abaixo do preço: diz de onde ele veio. */
+function origemDoPreco(produto: ProdutoResumo | null, data: Dayjs | null) {
+  if (!produto) return 'Preço do cadastro do produto.'
+  if (emPromocao(produto, data)) {
+    return `Promoção até ${formatarData(produto.promocaoFim)} (de ${formatarMoeda(produto.preco)}).`
+  }
+  return produto.precoPromocional !== null
+    ? `Preço normal: a promoção vale de ${formatarData(produto.promocaoInicio)} a ${formatarData(produto.promocaoFim)}.`
+    : 'Preço do cadastro do produto.'
 }
 
 /** RF31, RF32: registro de venda com itens. O back baixa o estoque na mesma operação. */
@@ -107,6 +129,7 @@ export function NovaVendaPage() {
   const { data: lojas = [] } = useLojasOpcoes()
   // Filtro da busca de cliente: pessoa física ou empresa. Não faz parte da venda, por isso é um useState simples
   const [tipoCliente, setTipoCliente] = useState<TipoPessoa>('FISICA')
+  const [cadastrandoCliente, setCadastrandoCliente] = useState(false)
 
   const { control, handleSubmit, setValue, getValues, formState } = useForm<DadosVenda>({
     resolver: zodResolver(esquema),
@@ -119,6 +142,7 @@ export function NovaVendaPage() {
   const lojaId = useWatch({ control, name: 'lojaId' })
   const canal = useWatch({ control, name: 'canal' })
   const itens = useWatch({ control, name: 'itens' })
+  const dataHora = useWatch({ control, name: 'dataHora' })
 
   const tipoLoja = lojas.find((l) => l.id === lojaId)?.tipo
   const canaisPermitidos = tipoLoja ? CANAIS_POR_TIPO[tipoLoja] : []
@@ -143,13 +167,48 @@ export function NovaVendaPage() {
     replace([ITEM_VAZIO])
   }
 
-  /** Escolheu o produto de uma linha: preenche o preço sugerido (o usuário pode alterar). */
+  /** Escolheu o produto de uma linha: o preço vem do cadastro, conforme a data da venda (não é editável). */
   function escolherProduto(indice: number, produto: ProdutoResumo | null) {
     setValue(`itens.${indice}.produto`, produto, { shouldValidate: true })
     if (produto) {
-      setValue(`itens.${indice}.precoUnitario`, precoSugerido(produto, getValues('dataHora')), { shouldValidate: true })
+      setValue(`itens.${indice}.precoUnitario`, precoNaData(produto, getValues('dataHora')), { shouldValidate: true })
     }
   }
+
+  /** Trocou a data da venda: a promoção pode começar ou acabar, então o preço de cada item é recalculado. */
+  function trocarData(data: Dayjs | null) {
+    setValue('dataHora', data, { shouldValidate: true })
+    if (data === null || !data.isValid()) return
+    getValues('itens').forEach((item, indice) => {
+      if (item.produto) setValue(`itens.${indice}.precoUnitario`, precoNaData(item.produto, data))
+    })
+  }
+
+  // Cadastro de cliente sem sair da venda: o cliente criado já fica escolhido nela
+  const novoCliente = useMutation({
+    mutationFn: async ({ dados, consentimento }: { dados: ClienteEntrada; consentimento: boolean }) => {
+      const criado = await criarCliente(dados)
+      // RF28: o aceite do LGPD é registrado logo depois do cadastro (data = agora)
+      return consentimento ? registrarConsentimento(criado.id, null) : criado
+    },
+    onSuccess: (criado) => {
+      queryClient.invalidateQueries({ queryKey: ['clientes'] })
+      setCadastrandoCliente(false)
+      setTipoCliente(criado.tipoPessoa)
+      // O seletor guarda um ClienteOpcao: copia do cliente criado só os campos que ele usa
+      const opcao: ClienteOpcao = {
+        id: criado.id,
+        tipoPessoa: criado.tipoPessoa,
+        nome: criado.nome,
+        nomeFantasia: criado.nomeFantasia,
+        cpf: criado.cpf,
+        cnpj: criado.cnpj,
+      }
+      setValue('cliente', opcao)
+      setMensagem({ tipo: 'success', texto: `Cliente "${criado.nome}" cadastrado e escolhido na venda.` })
+    },
+    onError: (erro) => setMensagem({ tipo: 'error', texto: mensagemDeErro(erro) }),
+  })
 
   const salvar = useMutation({
     mutationFn: (d: DadosVenda) => {
@@ -237,7 +296,7 @@ export function NovaVendaPage() {
                 <DateTimePicker
                   label="Data e hora"
                   value={field.value}
-                  onChange={field.onChange}
+                  onChange={trocarData}
                   disableFuture
                   slotProps={{
                     textField: {
@@ -285,6 +344,14 @@ export function NovaVendaPage() {
                   />
                 )}
               />
+              <Button
+                size="small"
+                startIcon={<PersonAddIcon />}
+                onClick={() => setCadastrandoCliente(true)}
+                sx={{ alignSelf: 'flex-start' }}
+              >
+                {tipoCliente === 'JURIDICA' ? 'Cadastrar nova empresa' : 'Cadastrar novo cliente'}
+              </Button>
             </Stack>
           </Stack>
 
@@ -325,12 +392,14 @@ export function NovaVendaPage() {
                 slotProps={{ htmlInput: { min: 1, step: 1 } }}
                 sx={{ flex: 1 }}
               />
+              {/* Só leitura: o preço vem do cadastro na data da venda (RN12); abatimento vai no desconto */}
               <CampoTexto
                 control={control}
                 name={`itens.${indice}.precoUnitario`}
                 label="Preço unit. (R$)"
                 type="number"
-                slotProps={{ htmlInput: { min: 0, step: '0.01' } }}
+                helperText={origemDoPreco(itens?.[indice]?.produto ?? null, dataHora)}
+                slotProps={{ input: { readOnly: true } }}
                 sx={{ flex: 1.3 }}
               />
               <CampoTexto
@@ -368,6 +437,15 @@ export function NovaVendaPage() {
           </Button>
         </Stack>
       </form>
+      <ClienteFormDialog
+        aberto={cadastrandoCliente}
+        cliente={null}
+        tipoInicial={tipoCliente}
+        pedirConsentimento
+        salvando={novoCliente.isPending}
+        aoFechar={() => setCadastrandoCliente(false)}
+        aoSalvar={(dados, consentimento) => novoCliente.mutate({ dados, consentimento })}
+      />
       <Mensagem mensagem={mensagem} aoFechar={() => setMensagem(null)} />
     </Paper>
   )

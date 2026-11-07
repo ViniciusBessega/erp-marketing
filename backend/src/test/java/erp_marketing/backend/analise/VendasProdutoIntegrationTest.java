@@ -27,7 +27,7 @@ class VendasProdutoIntegrationTest extends TesteIntegracaoBase {
 		lojaA = criarLojaFisica(admin);
 		lojaB = criarLojaFisica(admin);
 		long categoria = criarCategoria(admin, unico("Papelaria"), null);
-		produto = criarProduto(admin, categoria, unico("Caderno"));
+		produto = criarProduto(admin, categoria, unico("Caderno"), "10.00");
 		darEntrada(admin, produto, lojaA, 50);
 		darEntrada(admin, produto, lojaB, 50);
 

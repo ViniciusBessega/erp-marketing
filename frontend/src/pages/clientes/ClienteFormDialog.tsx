@@ -6,10 +6,12 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   MenuItem,
   Stack,
   ToggleButton,
@@ -24,6 +26,7 @@ import {
   type ClienteDetalhe,
   type ClienteEntrada,
   type Genero,
+  type TipoPessoa,
 } from '../../types/cliente'
 import { UFS } from '../../types/loja'
 
@@ -49,6 +52,8 @@ const esquema = z
     cidade: z.string().max(100, 'Máximo de 100 caracteres.'),
     uf: z.string(),
     pais: z.string().max(60, 'Máximo de 60 caracteres.'),
+    // Só no cadastro feito dentro da venda (prop pedirConsentimento); não vai para o ClienteEntrada
+    consentimento: z.boolean(),
   })
   // Regras que dependem do tipo. Os dígitos verificadores de CPF e CNPJ são conferidos no back.
   .superRefine((d, ctx) => {
@@ -94,7 +99,12 @@ interface Props {
   cliente: ClienteDetalhe | null
   salvando: boolean
   aoFechar: () => void
-  aoSalvar: (dados: ClienteEntrada) => void
+  /** "consentimento" só vem marcado quando pedirConsentimento está ligado */
+  aoSalvar: (dados: ClienteEntrada, consentimento: boolean) => void
+  /** Tipo já escolhido ao abrir um cadastro novo (padrão: pessoa física) */
+  tipoInicial?: TipoPessoa
+  /** Mostra a caixa do consentimento LGPD (RF28) para pessoa física, como no cadastro feito na venda */
+  pedirConsentimento?: boolean
 }
 
 /**
@@ -102,7 +112,15 @@ interface Props {
  * Pessoa física: só o nome é obrigatório. Empresa: razão social e CNPJ obrigatórios.
  * O tipo só é escolhido no cadastro; na edição o botão fica travado.
  */
-export function ClienteFormDialog({ aberto, cliente, salvando, aoFechar, aoSalvar }: Props) {
+export function ClienteFormDialog({
+  aberto,
+  cliente,
+  salvando,
+  aoFechar,
+  aoSalvar,
+  tipoInicial = 'FISICA',
+  pedirConsentimento = false,
+}: Props) {
   const { control, handleSubmit, reset } = useForm<DadosCliente>({ resolver: zodResolver(esquema) })
   // Os campos mudam conforme o tipo escolhido
   const tipoPessoa = useWatch({ control, name: 'tipoPessoa' })
@@ -112,7 +130,7 @@ export function ClienteFormDialog({ aberto, cliente, salvando, aoFechar, aoSalva
   useEffect(() => {
     if (aberto) {
       reset({
-        tipoPessoa: cliente?.tipoPessoa ?? 'FISICA',
+        tipoPessoa: cliente?.tipoPessoa ?? tipoInicial,
         nome: cliente?.nome ?? '',
         cpf: formatarCpf(cliente?.cpf),
         cnpj: formatarCnpj(cliente?.cnpj),
@@ -125,13 +143,14 @@ export function ClienteFormDialog({ aberto, cliente, salvando, aoFechar, aoSalva
         cidade: cliente?.cidade ?? '',
         uf: cliente?.uf ?? '',
         pais: cliente ? (cliente.pais ?? '') : 'Brasil',
+        consentimento: false,
       })
     }
-  }, [aberto, cliente, reset])
+  }, [aberto, cliente, tipoInicial, reset])
 
   return (
     <Dialog open={aberto} onClose={aoFechar} fullWidth maxWidth="sm">
-      <form onSubmit={handleSubmit((d) => aoSalvar(paraEntrada(d)))} noValidate>
+      <form onSubmit={handleSubmit((d) => aoSalvar(paraEntrada(d), !empresa && d.consentimento))} noValidate>
         <DialogTitle>{cliente ? 'Editar cliente' : 'Novo cliente'}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
@@ -219,6 +238,19 @@ export function ClienteFormDialog({ aberto, cliente, salvando, aoFechar, aoSalva
               </CampoTexto>
               <CampoTexto control={control} name="pais" label="País" />
             </Stack>
+            {/* LGPD só protege pessoa física: empresa não tem consentimento (V3) */}
+            {pedirConsentimento && !empresa && (
+              <Controller
+                control={control}
+                name="consentimento"
+                render={({ field }) => (
+                  <FormControlLabel
+                    control={<Checkbox checked={field.value} onChange={(e) => field.onChange(e.target.checked)} />}
+                    label="O cliente aceita que os dados dele sejam usados nas análises de marketing (LGPD)"
+                  />
+                )}
+              />
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>
