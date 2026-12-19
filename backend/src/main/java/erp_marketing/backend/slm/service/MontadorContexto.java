@@ -92,10 +92,23 @@ public class MontadorContexto {
 	@Transactional(readOnly = true)
 	public ParaCampanha paraCampanha(Long lojaId, Pedido pedido, List<Candidato> candidatos,
 			OportunidadeResponse oportunidade) {
+		return paraCampanha(lojaId, pedido, candidatos, oportunidade, null);
+	}
+
+	/**
+	 * Igual ao anterior, mas sem as campanhas do produto informado entre os exemplos (RF51). A comparação de
+	 * modelos usa isto para o modelo não receber pronta a campanha já aprovada do mesmo produto que está sendo
+	 * avaliado (ele poderia só copiar a resposta, em vez de produzir uma nova).
+	 *
+	 * @param produtoForaDosExemplos produto cujas campanhas não entram nos exemplos; nulo = todas entram
+	 */
+	@Transactional(readOnly = true)
+	public ParaCampanha paraCampanha(Long lojaId, Pedido pedido, List<Candidato> candidatos,
+			OportunidadeResponse oportunidade, Long produtoForaDosExemplos) {
 		FiltroAnalise filtro = new FiltroAnalise(null, null, lojaId, null);
 		AnaliseClientesResponse clientes = analiseClientes.analisar(filtro);
 		return new ParaCampanha(LocalDate.now(), empresa(), loja(obterLoja(lojaId)), confianca(lojaId),
-				vendas(filtro), clientes(clientes), identificacao(clientes), exemplos(),
+				vendas(filtro), clientes(clientes), identificacao(clientes), exemplos(produtoForaDosExemplos),
 				dataComemorativa(oportunidade), candidatos, pedido);
 	}
 
@@ -300,9 +313,10 @@ public class MontadorContexto {
 
 	/**
 	 * RF51: as últimas campanhas aprovadas ou publicadas, com a legenda que a IA gerou, a legenda que o usuário
-	 * editou e o resultado medido (RF60), quando já existir.
+	 * editou e o resultado medido (RF60), quando já existir. Com produtoFora, as campanhas desse produto ficam de
+	 * fora (comparação de modelos).
 	 */
-	private List<Exemplo> exemplos() {
+	private List<Exemplo> exemplos(Long produtoFora) {
 		String sql = """
 				select p.nome as produto, c.rede_social, c.formato, c.canal_alvo,
 				       c.briefing ->> 'chamadaParaAcao' as chamada, g.legenda_gerada, c.legenda_final,
@@ -312,10 +326,13 @@ public class MontadorContexto {
 				left join campanha_geracao g on g.campanha_id = c.id and g.selecionada
 				left join resultado_campanha r on r.campanha_id = c.id
 				where c.status in ('APROVADA', 'PUBLICADA')
+				%s
 				order by c.aprovada_em desc
 				limit :limite
-				""";
-		return jdbc.query(sql, new MapSqlParameterSource("limite", LIMITE_EXEMPLOS), (rs, linha) -> {
+				""".formatted(produtoFora == null ? "" : "and c.produto_id <> :produtoFora");
+		MapSqlParameterSource parametros = new MapSqlParameterSource("limite", LIMITE_EXEMPLOS)
+				.addValue("produtoFora", produtoFora);
+		return jdbc.query(sql, parametros, (rs, linha) -> {
 			String resultado = null;
 			if (rs.getObject("janela_dias") != null) {
 				resultado = "Unidades vendidas: %d nos %d dias antes da publicação e %d nos %d dias depois; receita: R$ %s → R$ %s"

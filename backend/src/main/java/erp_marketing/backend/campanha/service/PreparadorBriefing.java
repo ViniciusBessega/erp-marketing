@@ -121,6 +121,16 @@ public class PreparadorBriefing {
 	 *                     próxima ocorrência a partir de hoje
 	 */
 	public Preparo preparar(CampanhaRequest pedido, OportunidadeResponse oportunidade) {
+		return preparar(pedido, oportunidade, false);
+	}
+
+	/**
+	 * @param semExemplosDoProduto true = as campanhas aprovadas do produto do pedido não entram nos exemplos (RF51);
+	 *                             usado pela comparação de modelos, para não avaliar uma cópia da resposta já
+	 *                             aprovada para o mesmo cenário
+	 */
+	public Preparo preparar(CampanhaRequest pedido, OportunidadeResponse oportunidade,
+			boolean semExemplosDoProduto) {
 		Loja loja = lojaAtiva(pedido.lojaId());
 		verificarCanal(pedido.canalAlvo(), loja);
 		Categoria categoria = pedido.categoriaId() == null ? null
@@ -140,7 +150,8 @@ public class PreparadorBriefing {
 		List<String> termos = montador.termosProibidos();
 		Pedido dadosPedido = new Pedido(pedido.canalAlvo().name(), pedido.redeSocial().name(),
 				pedido.formato().name(), pedido.produtoId(), categoria == null ? null : categoria.getNome());
-		ParaCampanha dados = montador.paraCampanha(loja.getId(), dadosPedido, candidatos, oportunidade);
+		ParaCampanha dados = montador.paraCampanha(loja.getId(), dadosPedido, candidatos, oportunidade,
+				semExemplosDoProduto ? pedido.produtoId() : null);
 
 		boolean semHistorico = oportunidade != null && oportunidade.comparativo().semHistorico();
 		String nomeEscolhido = pedido.produtoId() == null ? null

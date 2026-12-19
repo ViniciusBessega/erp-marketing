@@ -9,10 +9,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -29,6 +33,9 @@ class SlmIntegrationTest extends TesteIntegracaoBase {
 
 	@Autowired
 	PropriedadesSlm propriedades;
+
+	@Autowired
+	JdbcTemplate jdbc;
 
 	String admin;
 	long loja;
@@ -155,6 +162,48 @@ class SlmIntegrationTest extends TesteIntegracaoBase {
 						""".formatted(loja)))
 				.andExpect(status().isBadRequest());
 		assertThat(modelo.pedidos()).isEmpty();
+	}
+
+	@Test
+	void comparacaoDeixaForaDosExemplosAsCampanhasDoProdutoComparado() throws Exception {
+		long outraCategoria = criarCategoria(admin, unico("Calçados"), null);
+		long outroProduto = criarProduto(admin, outraCategoria, unico("Tênis"));
+		long usuario = jdbc.queryForObject("select id from usuario where login = 'admin'", Long.class);
+		String ctaMesmoProduto = unico("CTA-MESMO-PRODUTO");
+		String ctaOutroProduto = unico("CTA-OUTRO-PRODUTO");
+		// Aprovadas "no futuro" para ficarem entre as 3 mais recentes, que são as que vão como exemplo (RF51)
+		long mesmoProduto = campanhaAprovada(produto, usuario, ctaMesmoProduto, 2);
+		long deOutroProduto = campanhaAprovada(outroProduto, usuario, ctaOutroProduto, 1);
+		try {
+			String resposta = mvc.perform(post(COMPARACOES).header("Authorization", bearer(admin))
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"modelos": ["qwen3:4b"], "repeticoes": 1, "temperatura": 0.7,
+							 "pedido": {"lojaId": %d, "canalAlvo": "BALCAO", "redeSocial": "INSTAGRAM", "formato": "FEED",
+							            "produtoId": %d}}
+							""".formatted(loja, produto)))
+					.andExpect(status().isAccepted())
+					.andReturn().getResponse().getContentAsString();
+
+			// A campanha já aprovada do produto comparado não vai como exemplo; a de outro produto continua indo
+			String mensagem = JsonPath.read(resposta, "$.conteudo.mensagem");
+			assertThat(mensagem).contains(ctaOutroProduto).doesNotContain(ctaMesmoProduto);
+			esperar(COMPARACOES + "/" + id(resposta, "$.comparacao.id"), "$.comparacao.status", "EM_ANDAMENTO");
+		} finally {
+			jdbc.update("delete from campanha where id in (?, ?)", mesmoProduto, deOutroProduto);
+		}
+	}
+
+	/** Campanha aprovada direto no banco, só com a chamada para ação no briefing (o que aparece no exemplo). */
+	private long campanhaAprovada(long produtoId, long usuarioId, String chamadaParaAcao, int diasNoFuturo) {
+		return jdbc.queryForObject("""
+				insert into campanha (loja_id, produto_id, criada_por, aprovada_por, origem, canal_alvo, rede_social,
+				                      formato, status, briefing, aprovada_em)
+				values (?, ?, ?, ?, 'MANUAL', 'BALCAO', 'INSTAGRAM', 'FEED', 'APROVADA', cast(? as jsonb), ?)
+				returning id
+				""", Long.class, loja, produtoId, usuarioId, usuarioId,
+				"{\"chamadaParaAcao\": \"" + chamadaParaAcao + "\"}",
+				Timestamp.valueOf(LocalDateTime.now().plusDays(diasNoFuturo)));
 	}
 
 	/** Consulta a URL até o campo sair do valor informado (tarefas em segundo plano), por até 15 segundos. */

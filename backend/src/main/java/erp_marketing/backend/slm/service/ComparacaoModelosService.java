@@ -60,7 +60,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>mesmo conteúdo e mesma temperatura para todos os modelos;</li>
  * <li>a repetição r usa a seed SEED_BASE + r em todos os modelos (repetições diferentes, seeds diferentes);</li>
  * <li>uma tentativa por repetição, SEM a nova tentativa do uso normal, para medir a taxa de JSON válido de verdade;</li>
- * <li>a validação é a mesma do briefing normal (produto entre os candidatos, rede, formato, termos proibidos, RN12).</li>
+ * <li>a validação é a mesma do briefing normal (produto entre os candidatos, rede, formato, termos proibidos, RN12);</li>
+ * <li>as campanhas aprovadas do produto comparado não entram nos exemplos (RF51), para o modelo não receber pronta a
+ * resposta do próprio cenário avaliado (o resto do pedido é igual ao do uso normal).</li>
  * </ul>
  * Roda na FilaSlm, um modelo de cada vez; cada execução é gravada assim que termina.
  */
@@ -116,7 +118,7 @@ public class ComparacaoModelosService {
 
 	/** Prepara o pedido (com as mesmas regras do briefing normal), grava a comparação e a coloca na fila. */
 	public ComparacaoResponse iniciar(ComparacaoRequest request, Long usuarioId) {
-		PreparadorBriefing.Preparo preparo = preparador.preparar(request.pedido());
+		PreparadorBriefing.Preparo preparo = preparador.preparar(request.pedido(), null, true);
 		List<String> modelos = request.modelos().stream().map(String::strip).distinct().toList();
 
 		Map<String, Object> conteudo = new LinkedHashMap<>();
